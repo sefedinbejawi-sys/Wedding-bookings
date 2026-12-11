@@ -1,0 +1,150 @@
+import {
+  BarChart3,
+  Bell,
+  CalendarCheck,
+  CalendarDays,
+  Plus,
+  Settings,
+} from 'lucide-react';
+import { ActiveView } from '../types/booking';
+import { LicenseMode } from '../utils/license';
+
+interface HeaderProps {
+  hallName: string;
+  activeView: ActiveView;
+  onChangeView: (view: ActiveView) => void;
+  onNewBooking: () => void;
+  onOpenAlertsDrawer: () => void;
+  alertsCount: number;
+  licenseMode: LicenseMode;
+}
+
+export function Header({
+  hallName,
+  activeView,
+  onChangeView,
+  onNewBooking,
+  onOpenAlertsDrawer,
+  alertsCount,
+  licenseMode,
+}: HeaderProps) {
+  const navItems: {
+    id: ActiveView;
+    label: string;
+    icon: typeof CalendarCheck;
+  }[] = [
+    { id: 'bookings', label: 'الحجوزات', icon: CalendarCheck },
+    { id: 'calendar', label: 'التقويم', icon: CalendarDays },
+    { id: 'reports', label: 'التقارير المالية', icon: BarChart3 },
+    { id: 'settings', label: 'الإعدادات', icon: Settings },
+  ];
+
+  return (
+    <header className="no-print sticky top-0 z-30 border-b border-[#D4AF37]/20 bg-[#070B14]/92 backdrop-blur-xl">
+      {/* Row 1: Strict Non-Overlapping Mobile-First Flex Bar */}
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-[10px] px-3.5 py-2.5 sm:px-6 lg:gap-6 lg:px-8">
+        {/* Zone 1: Truncating Hall Wordmark */}
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onChangeView('bookings')}
+            title={hallName}
+            className="luxury-gold-text min-w-0 max-w-full truncate text-right text-base font-bold tracking-tight transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37] sm:text-xl whitespace-nowrap"
+          >
+            {hallName}
+          </button>
+
+          {licenseMode === 'trial' && (
+            <button
+              type="button"
+              onClick={() => onChangeView('settings')}
+              title="نسخة تجريبية — اضغط للترقية"
+              className="hidden shrink-0 rounded-full border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2 py-0.5 text-[11px] font-semibold text-[#F59E0B] hover:bg-[#F59E0B]/20 sm:inline-flex whitespace-nowrap"
+            >
+              نسخة تجريبية
+            </button>
+          )}
+        </div>
+
+        {/* Zone 2 (Desktop): Pill-Style Navigation Tabs with Icons */}
+        <nav
+          aria-label="التنقل الرئيسي"
+          className="hidden items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#0D1426]/80 p-1 md:flex"
+        >
+          {navItems.map((item) => {
+            const isActive = activeView === item.id;
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onChangeView(item.id)}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
+                  isActive
+                    ? 'bg-gradient-to-l from-[#D4AF37] to-[#E9CC70] text-[#070B14] shadow-sm'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Zone 3: Bell & Primary Action (shrink-0, never overlaps title) */}
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenAlertsDrawer}
+            aria-label={`التنبيهات (${alertsCount})`}
+            title="مركز التنبيهات"
+            className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/25 bg-[#131C31]/85 text-[#E5C158] transition-colors hover:border-[#D4AF37]/55 hover:text-[#F3E5AB]"
+          >
+            <Bell className="h-4 w-4" aria-hidden="true" />
+            {alertsCount > 0 && (
+              <span className="absolute -top-1 -left-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EF4444] px-1 font-mono text-[10px] font-bold leading-none text-white tabular-nums ring-2 ring-[#070B14]">
+                {alertsCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onNewBooking}
+            className="luxury-gold-btn inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3E5AB] sm:px-4 sm:text-sm whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>حجز جديد</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Row 2 (Mobile): Horizontal Scrollable Pill Tabs with Icons */}
+      <nav
+        aria-label="تنقل الجوال"
+        className="flex items-center gap-1.5 overflow-x-auto border-t border-white/[0.06] px-3.5 py-2 md:hidden"
+      >
+        {navItems.map((item) => {
+          const isActive = activeView === item.id;
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onChangeView(item.id)}
+              className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-all ${
+                isActive
+                  ? 'bg-gradient-to-l from-[#D4AF37] to-[#E9CC70] text-[#070B14]'
+                  : 'border border-white/[0.08] bg-[#0D1426]/70 text-[#94A3B8] hover:text-[#F8FAFC]'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+    </header>
+  );
+}
