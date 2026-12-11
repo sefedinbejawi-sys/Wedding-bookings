@@ -7,7 +7,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { ActiveView } from '../types/booking';
-import { LicenseMode } from '../utils/license';
+import { formatTrialCountdown, LicenseMode } from '../utils/license';
 import appLogoUrl from '../assets/images/app_icon_logo_1796975351178.jpg';
 
 interface HeaderProps {
@@ -18,6 +18,7 @@ interface HeaderProps {
   onOpenAlertsDrawer: () => void;
   alertsCount: number;
   licenseMode: LicenseMode;
+  trialRemainingMs?: number | null;
 }
 
 export function Header({
@@ -28,6 +29,7 @@ export function Header({
   onOpenAlertsDrawer,
   alertsCount,
   licenseMode,
+  trialRemainingMs,
 }: HeaderProps) {
   const navItems: {
     id: ActiveView;
@@ -39,6 +41,9 @@ export function Header({
     { id: 'reports', label: 'التقارير المالية', icon: BarChart3 },
     { id: 'settings', label: 'الإعدادات', icon: Settings },
   ];
+
+  const isTrialLow =
+    typeof trialRemainingMs === 'number' && trialRemainingMs <= 5 * 60 * 1000;
 
   return (
     <header className="no-print sticky top-0 z-30 border-b border-[#D4AF37]/20 bg-[#070B14]/92 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xl">
@@ -67,10 +72,19 @@ export function Header({
             <button
               type="button"
               onClick={() => onChangeView('settings')}
-              title="نسخة تجريبية — اضغط للترقية"
-              className="hidden shrink-0 rounded-full border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2 py-0.5 text-[11px] font-semibold text-[#F59E0B] hover:bg-[#F59E0B]/20 sm:inline-flex whitespace-nowrap"
+              title="نسخة تجريبية (30 دقيقة) — اضغط للترقية"
+              className={`hidden shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors sm:inline-flex whitespace-nowrap ${
+                isTrialLow
+                  ? 'border-[#EF4444]/45 bg-[#EF4444]/15 text-[#FCA5A5] hover:bg-[#EF4444]/25'
+                  : 'border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#F59E0B] hover:bg-[#F59E0B]/20'
+              }`}
             >
-              نسخة تجريبية
+              <span>تجريبية</span>
+              {typeof trialRemainingMs === 'number' && (
+                <span dir="ltr" className="font-mono tabular-nums">
+                  {formatTrialCountdown(trialRemainingMs)}
+                </span>
+              )}
             </button>
           )}
         </div>

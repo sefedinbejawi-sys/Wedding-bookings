@@ -6,12 +6,101 @@ export interface LicenseState {
   key: string;
   activatedAt: string;
   licensedHallName?: string;
+  trialExpiresAt?: number;
 }
 
 export const TRIAL_LICENSE_KEY = 'HALL-TRIAL-2026';
+export const TRIAL_DURATION_MS = 30 * 60 * 1000; // 30 minutes
 const LICENSE_STORAGE_KEY = 'banquet_hall_license_v1';
+const TRIAL_USAGE_STORAGE_KEY = 'banquet_hall_trial_usage_v1';
 const CHECKSUM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const VERIFICATION_SEED = 'ELOUED-HALL-2026-SECRET';
+
+export interface TrialStatus {
+  hasStarted: boolean;
+  expired: boolean;
+  remainingMs: number;
+  expiresAt: number | null;
+}
+
+function readTrialWindow(): { startedAt: number; expiresAt: number } | null {
+  try {
+    const raw = localStorage.getItem(TRIAL_USAGE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { startedAt?: unknown; expiresAt?: unknown };
+    const startedAt = Number(parsed?.startedAt);
+    const expiresAt = Number(parsed?.expiresAt);
+    if (!Number.isFinite(startedAt) || !Number.isFinite(expiresAt) || startedAt <= 0) {
+      return null;
+    }
+    const cappedExpiresAt = Math.min(expiresAt, startedAt + TRIAL_DURATION_MS);
+    return { startedAt, expiresAt: cappedExpiresAt };
+  } catch {
+    return null;
+  }
+}
+
+export function getTrialStatus(now: number = Date.now()): TrialStatus {
+  const windowData = readTrialWindow();
+  if (!windowData) {
+    return {
+      hasStarted: false,
+      expired: false,
+      remainingMs: TRIAL_DURATION_MS,
+      expiresAt: null,
+    };
+  }
+
+  // Guard against clock rollback tampering (>60s before trial started)
+  if (windowData.startedAt > now + 60_000) {
+    return {
+      hasStarted: true,
+      expired: true,
+      remainingMs: 0,
+      expiresAt: windowData.expiresAt,
+    };
+  }
+
+  const remainingMs = Math.max(0, windowData.expiresAt - now);
+  return {
+    hasStarted: true,
+    expired: remainingMs <= 0,
+    remainingMs,
+    expiresAt: windowData.expiresAt,
+  };
+}
+
+export function startOrResumeTrialWindow(fallbackStartMs?: number): {
+  startedAt: number;
+  expiresAt: number;
+} {
+  const existing = readTrialWindow();
+  if (existing) {
+    return existing;
+  }
+  const now = Date.now();
+  const startedAt =
+    fallbackStartMs && Number.isFinite(fallbackStartMs) && fallbackStartMs <= now
+      ? fallbackStartMs
+      : now;
+  const record = {
+    startedAt,
+    expiresAt: startedAt + TRIAL_DURATION_MS,
+  };
+  try {
+    localStorage.setItem(TRIAL_USAGE_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // Ignore storage errors gracefully
+  }
+  return record;
+}
+
+export function formatTrialCountdown(remainingMs: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
 
 export function normalizeLicenseKey(raw: string): string {
   const compact = raw
@@ -75,6 +164,7 @@ export interface KeyValidationResult {
   mode?: LicenseMode;
   normalizedKey?: string;
   licensedHallName?: string;
+  trialExpired?: boolean;
   reason?: string;
 }
 
@@ -85,6 +175,15 @@ export function validateLicenseKey(rawKey: string): KeyValidationResult {
   }
 
   if (normalized === TRIAL_LICENSE_KEY) {
+    const trialStatus = getTrialStatus();
+    if (trialStatus.expired) {
+      return {
+        valid: false,
+        trialExpired: true,
+        reason:
+          'انتهت مدة الكود التجريبي (30 دقيقة). يرجى إدخال رمز التفعيل الكامل لفتح البرنامج.',
+      };
+    }
     return {
       valid: true,
       mode: 'trial',
@@ -136,6 +235,28 @@ export function loadLicenseState(): LicenseState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LicenseState;
     if (!parsed?.activated || !parsed.key) return null;
+
+    if (normalizeLicenseKey(parsed.key) === TRIAL_LICENSE_KEY) {
+      if (!readTrialWindow()) {
+        const parsedTime = Date.parse(parsed.activatedAt || '');
+        startOrResumeTrialWindow(
+          Number.isFinite(parsedTime) ? parsedTime : Date.now()
+        );
+      }
+      const status = getTrialStatus();
+      if (status.expired) {
+        clearLicenseState();
+        return null;
+      }
+      return {
+        activated: true,
+        mode: 'trial',
+        key: TRIAL_LICENSE_KEY,
+        activatedAt: parsed.activatedAt || new Date().toISOString(),
+        trialExpiresAt: status.expiresAt ?? undefined,
+      };
+    }
+
     const check = validateLicenseKey(parsed.key);
     if (!check.valid || !check.mode || !check.normalizedKey) return null;
     return {
@@ -152,7 +273,18 @@ export function loadLicenseState(): LicenseState | null {
 
 export function saveLicenseState(state: LicenseState): void {
   try {
-    localStorage.setItem(LICENSE_STORAGE_KEY, JSON.stringify(state));
+    let toSave = state;
+    if (state.mode === 'trial') {
+      const parsedTime = Date.parse(state.activatedAt || '');
+      const win = startOrResumeTrialWindow(
+        Number.isFinite(parsedTime) ? parsedTime : undefined
+      );
+      toSave = {
+        ...state,
+        trialExpiresAt: win.expiresAt,
+      };
+    }
+    localStorage.setItem(LICENSE_STORAGE_KEY, JSON.stringify(toSave));
   } catch {
     // Ignore storage errors gracefully
   }

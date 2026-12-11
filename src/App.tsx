@@ -24,6 +24,8 @@ import {
 } from './utils/formatters';
 import {
   clearLicenseState,
+  formatTrialCountdown,
+  getTrialStatus,
   LicenseState,
   loadLicenseState,
   saveLicenseState,
@@ -77,6 +79,13 @@ export default function App() {
   const [alertsDrawerOpen, setAlertsDrawerOpen] = useState(false);
   const [seenAlertKeys, setSeenAlertKeys] = useState<string[]>(() =>
     loadSeenAlerts()
+  );
+  const [trialRemainingMs, setTrialRemainingMs] = useState<number | null>(() => {
+    const initLic = loadLicenseState();
+    return initLic?.mode === 'trial' ? getTrialStatus().remainingMs : null;
+  });
+  const [trialExpiredNotice, setTrialExpiredNotice] = useState<boolean>(
+    () => getTrialStatus().expired
   );
   const hasPlayedSessionAlertRef = useRef(false);
   const backButtonHandlerRef = useRef<() => boolean>(() => false);
@@ -145,6 +154,49 @@ export default function App() {
     if (!isNativeAndroid() || !licenseState?.activated) return;
     syncNativeBookingNotifications(bookings, activeSettings);
   }, [bookings, activeSettings, licenseState?.activated]);
+
+  // Enforce 30-minute trial countdown and auto-lock on expiration
+  useEffect(() => {
+    if (!licenseState?.activated || licenseState.mode !== 'trial') {
+      setTrialRemainingMs(null);
+      return;
+    }
+
+    const checkTrialWindow = () => {
+      const status = getTrialStatus();
+      if (status.expired) {
+        clearLicenseState();
+        setLicenseState(null);
+        setTrialRemainingMs(0);
+        setTrialExpiredNotice(true);
+        setAlertsDrawerOpen(false);
+        setBookingModalOpen(false);
+        setEditingBooking(null);
+        setPaymentBookingId(null);
+        setReceiptBookingId(null);
+        return true;
+      }
+      setTrialRemainingMs(status.remainingMs);
+      return false;
+    };
+
+    if (checkTrialWindow()) return;
+
+    const timer = window.setInterval(checkTrialWindow, 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkTrialWindow();
+      }
+    };
+    window.addEventListener('focus', checkTrialWindow);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', checkTrialWindow);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [licenseState?.activated, licenseState?.mode]);
 
   // Persist bookings and settings
   useEffect(() => {
@@ -246,6 +298,12 @@ export default function App() {
 
     saveLicenseState(resolvedLicense);
     setLicenseState(resolvedLicense);
+    setTrialExpiredNotice(false);
+    if (resolvedLicense.mode === 'trial') {
+      setTrialRemainingMs(getTrialStatus().remainingMs);
+    } else {
+      setTrialRemainingMs(null);
+    }
 
     if (resolvedLicense.mode === 'full' && decodedHallName) {
       setSettings((prev) => {
@@ -398,7 +456,11 @@ export default function App() {
   // Show Activation Gate until unlocked with a valid license key
   if (!licenseState?.activated) {
     return (
-      <ActivationGate hallName={activeHallName} onActivate={handleActivate} />
+      <ActivationGate
+        hallName={activeHallName}
+        trialExpiredNotice={trialExpiredNotice}
+        onActivate={handleActivate}
+      />
     );
   }
 
@@ -430,6 +492,7 @@ export default function App() {
         onOpenAlertsDrawer={handleOpenAlertsDrawer}
         alertsCount={unseenAlertsCount}
         licenseMode={licenseState.mode}
+        trialRemainingMs={trialRemainingMs}
       />
 
       <main className="no-print relative z-10 mx-auto max-w-7xl space-y-4 px-3.5 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:space-y-5 sm:px-6 sm:pt-5 lg:px-8">
@@ -479,9 +542,14 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setActiveView('settings')}
-                        className="rounded border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#F59E0B] sm:hidden"
+                        className="inline-flex items-center gap-1 rounded border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#F59E0B] sm:hidden"
                       >
-                        نسخة تجريبية
+                        <span>تجريبية</span>
+                        {typeof trialRemainingMs === 'number' && (
+                          <span dir="ltr" className="font-mono tabular-nums">
+                            {formatTrialCountdown(trialRemainingMs)}
+                          </span>
+                        )}
                       </button>
                     )}
                   </div>
@@ -615,6 +683,7 @@ export default function App() {
             settings={activeSettings}
             bookings={bookings}
             licenseState={licenseState}
+            trialRemainingMs={trialRemainingMs}
             onSaveSettings={handleSaveSettings}
             onImportBackup={handleImportBackup}
             onClearSampleData={handleClearSampleData}

@@ -14,13 +14,18 @@ import {
 } from 'lucide-react';
 import { Booking, HallSettings } from '../types/booking';
 import { exportBackupJSON, exportBookingsToCSV } from '../utils/formatters';
-import { LicenseState, validateLicenseKey } from '../utils/license';
+import {
+  formatTrialCountdown,
+  LicenseState,
+  validateLicenseKey,
+} from '../utils/license';
 import { sanitizeBookingsList } from '../utils/storage';
 
 interface SettingsViewProps {
   settings: HallSettings;
   bookings: Booking[];
   licenseState: LicenseState;
+  trialRemainingMs?: number | null;
   onSaveSettings: (next: HallSettings) => void;
   onImportBackup: (bookings: Booking[], settings?: HallSettings) => void;
   onClearSampleData: () => void;
@@ -36,6 +41,7 @@ export function SettingsView({
   settings,
   bookings,
   licenseState,
+  trialRemainingMs,
   onSaveSettings,
   onImportBackup,
   onClearSampleData,
@@ -505,6 +511,18 @@ export function SettingsView({
                 </span>
               </div>
             )}
+            {licenseState.mode === 'trial' &&
+              typeof trialRemainingMs === 'number' && (
+                <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] pt-2">
+                  <span className="text-[#94A3B8]">الوقت المتبقي للتجربة:</span>
+                  <span
+                    dir="ltr"
+                    className="font-mono font-bold text-[#F59E0B] tabular-nums"
+                  >
+                    {formatTrialCountdown(trialRemainingMs)}
+                  </span>
+                </div>
+              )}
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
