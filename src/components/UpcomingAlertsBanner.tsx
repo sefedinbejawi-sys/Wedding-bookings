@@ -23,6 +23,13 @@ import {
   sanitizePhoneForWhatsApp,
   sendSafeBrowserNotification,
 } from '../utils/formatters';
+import {
+  checkNativeNotificationPermission,
+  isNativeAndroid,
+  requestNativeNotificationPermission,
+  sendNativeImmediateNotification,
+  syncNativeBookingNotifications,
+} from '../utils/nativeAndroid';
 
 interface UpcomingAlertsBannerProps {
   bookings: Booking[];
@@ -42,6 +49,7 @@ export function UpcomingAlertsBanner({
   onOpenAlertsDrawer,
 }: UpcomingAlertsBannerProps) {
   const [notifPermission, setNotifPermission] = useState<string>(() => {
+    if (isNativeAndroid()) return 'granted';
     try {
       return typeof window !== 'undefined' && 'Notification' in window
         ? Notification.permission
@@ -68,6 +76,25 @@ export function UpcomingAlertsBanner({
   });
 
   const handleEnableBrowserAlerts = async () => {
+    if (isNativeAndroid()) {
+      const currentPerm = await checkNativeNotificationPermission();
+      const granted =
+        currentPerm === 'granted' ||
+        (await requestNativeNotificationPermission());
+      setNotifPermission(granted ? 'granted' : 'denied');
+      if (granted && !settings.browserNotificationsEnabled) {
+        onUpdateSettings({ ...settings, browserNotificationsEnabled: true });
+        await syncNativeBookingNotifications(bookings, settings);
+        await sendNativeImmediateNotification(
+          `تنبيهات ${settings.hallName}`,
+          `لديك ${imminentBookings.length} مناسبات قريبة خلال 3 أيام.`
+        );
+      } else if (settings.browserNotificationsEnabled) {
+        onUpdateSettings({ ...settings, browserNotificationsEnabled: false });
+      }
+      return;
+    }
+
     if (!settings.browserNotificationsEnabled) {
       const perm = await requestSafeNotificationPermission();
       setNotifPermission(perm);

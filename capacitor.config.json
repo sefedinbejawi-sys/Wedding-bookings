@@ -1,0 +1,13 @@
+{
+  "appId": "com.hallmanager.pro",
+  "appName": "إدارة حجوزات القاعة",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#D4AF37"
+    }
+  }
+}

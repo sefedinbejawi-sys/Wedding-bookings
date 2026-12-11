@@ -9,25 +9,25 @@ export interface LicenseState {
 
 export const TRIAL_LICENSE_KEY = 'HALL-TRIAL-2026';
 const LICENSE_STORAGE_KEY = 'banquet_hall_license_v1';
-const VERIFIER_TAG = 'QAT_AL_YASMINE_M26_K9';
+const CHECKSUM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const VERIFICATION_SEED = 'ELOUED-HALL-2026-SECRET';
 
 export function normalizeLicenseKey(raw: string): string {
   return raw.trim().toUpperCase().replace(/\s+/g, '');
 }
 
-function computeInternalTag(payload: string): string {
-  const combined = `${VERIFIER_TAG}:${payload}`;
-  let h1 = 0x811c9dc5;
-  let h2 = 0x9e3779b9;
-  for (let i = 0; i < combined.length; i++) {
-    const code = combined.charCodeAt(i);
-    h1 ^= code;
-    h1 = Math.imul(h1, 0x01000193);
-    h2 = Math.imul(h2 ^ (code + i * 17), 0x85ebca6b);
-    h2 ^= h2 >>> 13;
+function computeFnv1aChecksum(coreKey: string): string {
+  const input = `${coreKey}|${VERIFICATION_SEED}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
   }
-  const mixed = ((h1 >>> 0) ^ (h2 >>> 0)) % 1296;
-  return mixed.toString(36).toUpperCase().padStart(2, '0');
+  const unsigned = hash >>> 0;
+  const len = CHECKSUM_ALPHABET.length;
+  const first = CHECKSUM_ALPHABET[unsigned % len];
+  const second = CHECKSUM_ALPHABET[Math.floor(unsigned / len) % len];
+  return `${first}${second}`;
 }
 
 export interface KeyValidationResult {
@@ -51,7 +51,7 @@ export function validateLicenseKey(rawKey: string): KeyValidationResult {
     };
   }
 
-  const pattern = /^HALL-([A-Z0-9]{4})-([A-Z0-9]{4})-([A-Z0-9]{2})$/;
+  const pattern = /^(HALL-[A-Z0-9]{4}-[A-Z0-9]{4})-([A-Z0-9]{2})$/;
   const match = normalized.match(pattern);
   if (!match) {
     return {
@@ -60,9 +60,11 @@ export function validateLicenseKey(rawKey: string): KeyValidationResult {
     };
   }
 
-  const payload = `${match[1]}-${match[2]}`;
-  const expectedTag = computeInternalTag(payload);
-  if (match[3] !== expectedTag) {
+  const coreKey = match[1];
+  const providedChecksum = match[2];
+  const expectedChecksum = computeFnv1aChecksum(coreKey);
+
+  if (providedChecksum !== expectedChecksum) {
     return {
       valid: false,
       reason: 'رمز التفعيل غير صالح. يرجى التأكد من الرمز والمحاولة مرة أخرى.',

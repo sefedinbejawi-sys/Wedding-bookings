@@ -25,6 +25,13 @@ import {
   sanitizePhoneForWhatsApp,
   sendSafeBrowserNotification,
 } from '../utils/formatters';
+import {
+  checkNativeNotificationPermission,
+  isNativeAndroid,
+  requestNativeNotificationPermission,
+  sendNativeImmediateNotification,
+  syncNativeBookingNotifications,
+} from '../utils/nativeAndroid';
 
 interface AlertsDrawerProps {
   isOpen: boolean;
@@ -46,6 +53,7 @@ export function AlertsDrawer({
   onPrintReceipt,
 }: AlertsDrawerProps) {
   const [notifPermission, setNotifPermission] = useState<string>(() => {
+    if (isNativeAndroid()) return 'granted';
     try {
       return typeof window !== 'undefined' && 'Notification' in window
         ? Notification.permission
@@ -69,6 +77,25 @@ export function AlertsDrawer({
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const handleToggleBrowserNotifications = async () => {
+    if (isNativeAndroid()) {
+      const currentPerm = await checkNativeNotificationPermission();
+      const granted =
+        currentPerm === 'granted' ||
+        (await requestNativeNotificationPermission());
+      setNotifPermission(granted ? 'granted' : 'denied');
+      if (granted && !settings.browserNotificationsEnabled) {
+        onUpdateSettings({ ...settings, browserNotificationsEnabled: true });
+        await syncNativeBookingNotifications(bookings, settings);
+        await sendNativeImmediateNotification(
+          settings.hallName,
+          'تم تفعيل تنبيهات الجهاز لمواعيد الحجوزات القادمة.'
+        );
+      } else if (settings.browserNotificationsEnabled) {
+        onUpdateSettings({ ...settings, browserNotificationsEnabled: false });
+      }
+      return;
+    }
+
     if (!settings.browserNotificationsEnabled) {
       const perm = await requestSafeNotificationPermission();
       setNotifPermission(perm);

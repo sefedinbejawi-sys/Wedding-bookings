@@ -38,6 +38,12 @@ import {
   saveSeenAlerts,
   saveSettings,
 } from './utils/storage';
+import {
+  isNativeAndroid,
+  registerNativeBackButton,
+  requestNativeNotificationPermission,
+  syncNativeBookingNotifications,
+} from './utils/nativeAndroid';
 
 export default function App() {
   const [licenseState, setLicenseState] = useState<LicenseState | null>(() =>
@@ -60,6 +66,57 @@ export default function App() {
     loadSeenAlerts()
   );
   const hasPlayedSessionAlertRef = useRef(false);
+  const backButtonHandlerRef = useRef<() => boolean>(() => false);
+
+  backButtonHandlerRef.current = () => {
+    if (!licenseState?.activated) return false;
+    if (receiptBookingId) {
+      setReceiptBookingId(null);
+      return true;
+    }
+    if (paymentBookingId) {
+      setPaymentBookingId(null);
+      return true;
+    }
+    if (bookingModalOpen) {
+      setBookingModalOpen(false);
+      setEditingBooking(null);
+      return true;
+    }
+    if (alertsDrawerOpen) {
+      setAlertsDrawerOpen(false);
+      return true;
+    }
+    if (activeView !== 'bookings') {
+      setActiveView('bookings');
+      return true;
+    }
+    return false;
+  };
+
+  // Native Android startup: hardware back button + LocalNotifications permission
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+
+    const cleanupBack = registerNativeBackButton(() =>
+      backButtonHandlerRef.current()
+    );
+
+    requestNativeNotificationPermission().then((granted) => {
+      if (granted) {
+        syncNativeBookingNotifications(bookings, settings);
+      }
+    });
+
+    return cleanupBack;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Re-sync native Android notifications whenever bookings or hall settings change
+  useEffect(() => {
+    if (!isNativeAndroid() || !licenseState?.activated) return;
+    syncNativeBookingNotifications(bookings, settings);
+  }, [bookings, settings, licenseState?.activated]);
 
   // Persist bookings and settings
   useEffect(() => {
