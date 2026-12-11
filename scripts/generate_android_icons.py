@@ -58,13 +58,13 @@ def main() -> None:
         os.makedirs(target_dir, exist_ok=True)
 
         make_rounded_icon(source, launcher_px, 0.2).save(
-            os.path.join(target_dir, "ic_launcher.png"), format="PNG"
+            os.path.join(target_dir, "ic_launcher.png"), format="PNG", optimize=True
         )
         make_round_icon(source, launcher_px).save(
-            os.path.join(target_dir, "ic_launcher_round.png"), format="PNG"
+            os.path.join(target_dir, "ic_launcher_round.png"), format="PNG", optimize=True
         )
         make_adaptive_foreground(source, fg_px).save(
-            os.path.join(target_dir, "ic_launcher_foreground.png"), format="PNG"
+            os.path.join(target_dir, "ic_launcher_foreground.png"), format="PNG", optimize=True
         )
 
     values_dir = os.path.join(RES_DIR, "values")

@@ -111,7 +111,43 @@ function patchStylesXml() {
   }
 }
 
+function patchAppBuildGradle() {
+  const gradlePath = path.join('android', 'app', 'build.gradle');
+  if (!fs.existsSync(gradlePath)) {
+    throw new Error(`Missing build.gradle at ${gradlePath}`);
+  }
+
+  let gradle = fs.readFileSync(gradlePath, 'utf8');
+
+  if (!gradle.includes('signingConfigs')) {
+    gradle = gradle.replace(
+      /([ \t]*)buildTypes\s*\{/,
+      `$1signingConfigs {
+$1    release {
+$1        storeFile file('release.keystore')
+$1        storePassword 'HallManager2026'
+$1        keyAlias 'hallmanager'
+$1        keyPassword 'HallManager2026'
+$1    }
+$1}
+$1buildTypes {`
+    );
+  }
+
+  if (!gradle.includes('shrinkResources true')) {
+    gradle = gradle.replace(
+      /([ \t]*)minifyEnabled\s+true/,
+      `$1minifyEnabled true
+$1shrinkResources true
+$1signingConfig signingConfigs.release`
+    );
+  }
+
+  fs.writeFileSync(gradlePath, gradle, 'utf8');
+}
+
 patchAndroidManifest();
 patchMainActivity();
 patchStylesXml();
-console.log('Patched Android manifest, MainActivity safe-area insets, and styles successfully.');
+patchAppBuildGradle();
+console.log('Patched Android manifest, MainActivity safe-area insets, styles, and release build config successfully.');

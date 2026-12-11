@@ -29,7 +29,9 @@ jobs:
         run: npm install --legacy-peer-deps
 
       - name: Build Web Assets
-        run: npm run build
+        run: |
+          npm run build
+          rm -rf dist/assets/aistudio dist/src/assets
 
       - name: Add Android Platform
         run: |
@@ -39,6 +41,11 @@ jobs:
 
       - name: Sync Capacitor Android
         run: npx cap sync android
+
+      - name: Generate Release Keystore
+        run: |
+          rm -f android/app/release.keystore
+          keytool -genkeypair -v -keystore android/app/release.keystore -storetype PKCS12 -alias hallmanager -keyalg RSA -keysize 2048 -validity 10000 -storepass HallManager2026 -keypass HallManager2026 -dname "CN=HallManager, OU=Mobile, O=HallManager, L=ElOued, C=DZ"
 
       - name: Generate Android App Icons
         run: |
@@ -60,13 +67,13 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
 
-      - name: Build Debug APK
+      - name: Build Optimized Release APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleRelease
 
-      - name: Upload Debug APK Artifact
+      - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Hall-Booking-Manager-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
