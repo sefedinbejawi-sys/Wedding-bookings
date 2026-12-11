@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { KeyRound, ShieldCheck, Sparkles } from 'lucide-react';
+import { ShieldCheck, Sparkles } from 'lucide-react';
 import {
   LicenseState,
   TRIAL_LICENSE_KEY,
   validateLicenseKey,
 } from '../utils/license';
 import { LuxuryBackdrop } from './LuxuryBackdrop';
+import appLogoUrl from '../assets/images/app_icon_logo_1796975351178.jpg';
 
 interface ActivationGateProps {
   hallName: string;
@@ -39,14 +40,17 @@ export function ActivationGate({ hallName, onActivate }: ActivationGateProps) {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center px-4 py-12 text-[#F4F5F7]">
+    <div className="relative flex min-h-screen items-center justify-center px-4 pt-[calc(2rem+env(safe-area-inset-top,0px))] pb-[calc(2rem+env(safe-area-inset-bottom,0px))] text-[#F4F5F7]">
       <LuxuryBackdrop />
 
       <div className="luxury-glass relative z-10 w-full max-w-md rounded-2xl p-6 shadow-2xl sm:p-8">
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-[#D4AF37]/35 bg-[#D4AF37]/10">
-            <KeyRound className="h-6 w-6 text-[#E5C158]" aria-hidden="true" />
-          </div>
+          <img
+            src={appLogoUrl}
+            alt={hallName}
+            referrerPolicy="no-referrer"
+            className="h-16 w-16 rounded-2xl border border-[#D4AF37]/45 bg-[#070B14] object-cover shadow-lg"
+          />
 
           <p className="luxury-gold-text mt-4 text-sm font-bold">
             {hallName}

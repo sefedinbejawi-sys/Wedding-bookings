@@ -40,25 +40,16 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Inject Notification & Exact Alarm Permissions into AndroidManifest.xml
+      - name: Generate Android App Icons
         run: |
-          node -e '
-          const fs = require("fs");
-          const manifestPath = "android/app/src/main/AndroidManifest.xml";
-          let xml = fs.readFileSync(manifestPath, "utf8");
-          const permissions = [
-            "android.permission.POST_NOTIFICATIONS",
-            "android.permission.SCHEDULE_EXACT_ALARM"
-          ];
-          const toAdd = permissions
-            .filter((p) => !xml.includes(p))
-            .map((p) => `    <uses-permission android:name="${p}" />`)
-            .join("\n");
-          if (toAdd) {
-            xml = xml.replace("<application", `${toAdd}\n\n    <application`);
-            fs.writeFileSync(manifestPath, xml, "utf8");
-          }
-          '
+          if ! python3 -c "import PIL" 2>/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq python3-pil
+          fi
+          python3 scripts/generate_android_icons.py
+
+      - name: Patch Android Manifest & Safe-Area Insets
+        run: node scripts/patch_android_native.mjs
 
       - name: Make Gradlew Executable
         run: chmod +x android/gradlew

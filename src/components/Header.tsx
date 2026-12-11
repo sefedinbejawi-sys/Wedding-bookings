@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { ActiveView } from '../types/booking';
 import { LicenseMode } from '../utils/license';
+import appLogoUrl from '../assets/images/app_icon_logo_1796975351178.jpg';
 
 interface HeaderProps {
   hallName: string;
@@ -40,18 +41,26 @@ export function Header({
   ];
 
   return (
-    <header className="no-print sticky top-0 z-30 border-b border-[#D4AF37]/20 bg-[#070B14]/92 backdrop-blur-xl">
+    <header className="no-print sticky top-0 z-30 border-b border-[#D4AF37]/20 bg-[#070B14]/92 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xl">
       {/* Row 1: Strict Non-Overlapping Mobile-First Flex Bar */}
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-[10px] px-3.5 py-2.5 sm:px-6 lg:gap-6 lg:px-8">
-        {/* Zone 1: Truncating Hall Wordmark */}
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-[10px] px-3.5 py-3 sm:px-6 lg:gap-6 lg:px-8">
+        {/* Zone 1: Brand App Logo + Truncating Hall Wordmark */}
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <button
             type="button"
             onClick={() => onChangeView('bookings')}
             title={hallName}
-            className="luxury-gold-text min-w-0 max-w-full truncate text-right text-base font-bold tracking-tight transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37] sm:text-xl whitespace-nowrap"
+            className="flex min-w-0 max-w-full items-center gap-2.5 text-right transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37]"
           >
-            {hallName}
+            <img
+              src={appLogoUrl}
+              alt="شعار التطبيق"
+              referrerPolicy="no-referrer"
+              className="h-9 w-9 shrink-0 rounded-xl border border-[#D4AF37]/45 bg-[#070B14] object-cover shadow-sm sm:h-10 sm:w-10"
+            />
+            <span className="luxury-gold-text min-w-0 truncate text-base font-bold tracking-tight sm:text-xl whitespace-nowrap">
+              {hallName}
+            </span>
           </button>
 
           {licenseMode === 'trial' && (

@@ -44,6 +44,7 @@ import {
   requestNativeNotificationPermission,
   syncNativeBookingNotifications,
 } from './utils/nativeAndroid';
+import appLogoUrl from './assets/images/app_icon_logo_1796975351178.jpg';
 
 export default function App() {
   const [licenseState, setLicenseState] = useState<LicenseState | null>(() =>
@@ -365,7 +366,7 @@ export default function App() {
         licenseMode={licenseState.mode}
       />
 
-      <main className="no-print relative z-10 mx-auto max-w-7xl space-y-4 px-3.5 py-4 sm:space-y-5 sm:px-6 sm:py-5 lg:px-8">
+      <main className="no-print relative z-10 mx-auto max-w-7xl space-y-4 px-3.5 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:space-y-5 sm:px-6 sm:pt-5 lg:px-8">
         {/* Compact Executive Overview Strip (No Duplication + Instant Search & Filters) */}
         <section
           aria-label="ملخص القاعة والبحث السريع"
@@ -375,20 +376,12 @@ export default function App() {
             {/* Hall Monogram + Compact Single-Line Meta + Edit Icon */}
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/35 bg-[#070B14]/85">
-                  <svg
-                    viewBox="0 0 32 32"
-                    className="h-5 w-5 text-[#E5C158]"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    aria-hidden="true"
-                  >
-                    <path d="M16 4L27 12V27H5V12L16 4Z" />
-                    <path d="M11 27V18C11 15.2 13.2 13 16 13C18.8 13 21 15.2 21 18V27" />
-                    <circle cx="16" cy="9" r="1.4" fill="currentColor" />
-                  </svg>
-                </div>
+                <img
+                  src={appLogoUrl}
+                  alt={settings.hallName}
+                  referrerPolicy="no-referrer"
+                  className="h-10 w-10 shrink-0 rounded-xl border border-[#D4AF37]/40 bg-[#070B14] object-cover"
+                />
 
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-[#CBD5E1] sm:text-sm">
