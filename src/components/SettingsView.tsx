@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   Check,
   Database,
   Download,
@@ -60,12 +61,30 @@ export function SettingsView({
   } | null>(null);
 
   const sampleCount = bookings.filter((b) => b.isSample).length;
+  const isHallNameLocked =
+    licenseState.mode === 'full' && Boolean(licenseState.licensedHallName);
+
+  useEffect(() => {
+    setForm((prev) => ({
+      ...prev,
+      hallName: isHallNameLocked
+        ? licenseState.licensedHallName!
+        : settings.hallName,
+    }));
+  }, [isHallNameLocked, licenseState.licensedHallName, settings.hallName]);
+
+  const liveUpgradePreview = useMemo(() => {
+    if (!newKeyInput.trim()) return null;
+    return validateLicenseKey(newKeyInput);
+  }, [newKeyInput]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSaveSettings({
       ...form,
-      hallName: form.hallName.trim() || 'قاعة الحفلات',
+      hallName: isHallNameLocked
+        ? licenseState.licensedHallName!
+        : form.hallName.trim() || 'قاعة الحفلات',
       currency: form.currency.trim() || 'د.ج',
     });
     setSavedToast(true);
@@ -93,7 +112,9 @@ export function SettingsView({
           if (parsed.settings) {
             setForm((prev) => ({
               ...prev,
-              hallName: String(parsed.settings.hallName || prev.hallName),
+              hallName: isHallNameLocked
+                ? licenseState.licensedHallName!
+                : String(parsed.settings.hallName || prev.hallName),
               hallPhone: String(parsed.settings.hallPhone ?? prev.hallPhone),
               hallAddress: String(parsed.settings.hallAddress ?? prev.hallAddress),
               currency: String(parsed.settings.currency || prev.currency),
@@ -138,13 +159,14 @@ export function SettingsView({
       mode: res.mode,
       key: res.normalizedKey,
       activatedAt: new Date().toISOString(),
+      licensedHallName: res.licensedHallName,
     });
     setNewKeyInput('');
     setLicenseFeedback({
       type: 'success',
       text:
         res.mode === 'full'
-          ? 'تم تفعيل النسخة الكاملة بنجاح!'
+          ? `تم تفعيل النسخة الكاملة باسم «${res.licensedHallName}» بنجاح!`
           : 'تم التبديل إلى النسخة التجريبية بنجاح.',
     });
   };
@@ -172,20 +194,42 @@ export function SettingsView({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label
-                htmlFor="hallName"
-                className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]"
-              >
-                اسم قاعة الحفلات
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="hallName"
+                  className="block text-xs font-semibold text-[#CBD5E1]"
+                >
+                  اسم قاعة الحفلات
+                </label>
+                {isHallNameLocked && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E5C158]">
+                    <Lock className="h-3 w-3" aria-hidden="true" />
+                    <span>مقفل بالترخيص</span>
+                  </span>
+                )}
+              </div>
               <input
                 id="hallName"
                 type="text"
                 required
+                disabled={isHallNameLocked}
                 value={form.hallName}
-                onChange={(e) => setForm({ ...form, hallName: e.target.value })}
-                className="min-h-[42px] w-full rounded-lg border border-white/[0.12] bg-[#070B14]/80 px-3 text-sm text-[#F8FAFC] focus:border-[#D4AF37] focus:outline-none"
+                onChange={(e) => {
+                  if (!isHallNameLocked) {
+                    setForm({ ...form, hallName: e.target.value });
+                  }
+                }}
+                className={`min-h-[42px] w-full rounded-lg border px-3 text-sm focus:outline-none ${
+                  isHallNameLocked
+                    ? 'cursor-not-allowed border-[#D4AF37]/30 bg-[#070B14]/45 font-semibold text-[#F3E5AB] opacity-90'
+                    : 'border-white/[0.12] bg-[#070B14]/80 text-[#F8FAFC] focus:border-[#D4AF37]'
+                }`}
               />
+              {isHallNameLocked && (
+                <p className="mt-1 text-[11px] text-[#94A3B8]">
+                  اسم القاعة مرتبط تلقائياً برمز التفعيل الرسمي ولا يمكن تعديله في النسخة المرخّصة.
+                </p>
+              )}
             </div>
 
             <div>
@@ -446,13 +490,21 @@ export function SettingsView({
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-center">
-          <div className="rounded-lg border border-white/[0.08] bg-[#070B14]/70 px-4 py-3 text-xs">
+          <div className="space-y-2 rounded-lg border border-white/[0.08] bg-[#070B14]/70 px-4 py-3 text-xs">
             <div className="flex items-center justify-between gap-3">
               <span className="text-[#94A3B8]">الرمز النشط حالياً:</span>
-              <span dir="ltr" className="font-mono font-semibold text-[#F3E5AB]">
+              <span dir="ltr" className="truncate font-mono font-semibold text-[#F3E5AB]">
                 {licenseState.key}
               </span>
             </div>
+            {licenseState.mode === 'full' && licenseState.licensedHallName && (
+              <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] pt-2">
+                <span className="text-[#94A3B8]">اسم القاعة المرخّصة:</span>
+                <span className="font-bold text-[#E5C158]">
+                  {licenseState.licensedHallName}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -479,13 +531,23 @@ export function SettingsView({
           </div>
         )}
 
+        {liveUpgradePreview?.valid && liveUpgradePreview.licensedHallName && (
+          <div className="flex items-center gap-2 rounded-lg border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-3 py-2 text-xs font-bold text-[#F3E5AB]">
+            <Award className="h-4 w-4 shrink-0 text-[#E5C158]" aria-hidden="true" />
+            <span>اسم القاعة المرخّصة: {liveUpgradePreview.licensedHallName}</span>
+          </div>
+        )}
+
         <form onSubmit={handleActivateNewKey} className="flex flex-col gap-2 sm:flex-row">
           <input
             type="text"
             dir="ltr"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             value={newKeyInput}
             onChange={(e) => {
-              setNewKeyInput(e.target.value.toUpperCase());
+              setNewKeyInput(e.target.value);
               if (licenseFeedback) setLicenseFeedback(null);
             }}
             placeholder="أدخل رمز تفعيل جديد للترقية"

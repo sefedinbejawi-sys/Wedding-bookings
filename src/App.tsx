@@ -27,6 +27,7 @@ import {
   LicenseState,
   loadLicenseState,
   saveLicenseState,
+  validateLicenseKey,
 } from './utils/license';
 import {
   generateReceiptNumber,
@@ -51,7 +52,18 @@ export default function App() {
     loadLicenseState()
   );
   const [bookings, setBookings] = useState<Booking[]>(() => loadBookings());
-  const [settings, setSettings] = useState<HallSettings>(() => loadSettings());
+  const [settings, setSettings] = useState<HallSettings>(() => {
+    const initialSettings = loadSettings();
+    const initialLicense = loadLicenseState();
+    if (
+      initialLicense?.activated &&
+      initialLicense.mode === 'full' &&
+      initialLicense.licensedHallName
+    ) {
+      return { ...initialSettings, hallName: initialLicense.licensedHallName };
+    }
+    return initialSettings;
+  });
   const [activeView, setActiveView] = useState<ActiveView>('bookings');
   const [filter, setFilter] = useState<FilterType>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -68,6 +80,21 @@ export default function App() {
   );
   const hasPlayedSessionAlertRef = useRef(false);
   const backButtonHandlerRef = useRef<() => boolean>(() => false);
+
+  const activeHallName =
+    licenseState?.activated &&
+    licenseState.mode === 'full' &&
+    licenseState.licensedHallName
+      ? licenseState.licensedHallName
+      : settings.hallName;
+
+  const activeSettings = useMemo<HallSettings>(
+    () =>
+      activeHallName === settings.hallName
+        ? settings
+        : { ...settings, hallName: activeHallName },
+    [settings, activeHallName]
+  );
 
   backButtonHandlerRef.current = () => {
     if (!licenseState?.activated) return false;
@@ -105,7 +132,7 @@ export default function App() {
 
     requestNativeNotificationPermission().then((granted) => {
       if (granted) {
-        syncNativeBookingNotifications(bookings, settings);
+        syncNativeBookingNotifications(bookings, activeSettings);
       }
     });
 
@@ -116,8 +143,8 @@ export default function App() {
   // Re-sync native Android notifications whenever bookings or hall settings change
   useEffect(() => {
     if (!isNativeAndroid() || !licenseState?.activated) return;
-    syncNativeBookingNotifications(bookings, settings);
-  }, [bookings, settings, licenseState?.activated]);
+    syncNativeBookingNotifications(bookings, activeSettings);
+  }, [bookings, activeSettings, licenseState?.activated]);
 
   // Persist bookings and settings
   useEffect(() => {
@@ -125,9 +152,9 @@ export default function App() {
   }, [bookings]);
 
   useEffect(() => {
-    saveSettings(settings);
-    document.title = `${settings.hallName} — إدارة الحجوزات`;
-  }, [settings]);
+    saveSettings(activeSettings);
+    document.title = `${activeHallName} — إدارة الحجوزات`;
+  }, [activeSettings, activeHallName]);
 
   // Calculate owner alert signatures & unseen badge count
   const { unseenAlertsCount, currentAlertKeys, hasTodayOrTomorrow } = useMemo(() => {
@@ -173,22 +200,22 @@ export default function App() {
     if (!hasTodayOrTomorrow) return;
 
     hasPlayedSessionAlertRef.current = true;
-    if (settings.browserNotificationsEnabled) {
+    if (activeSettings.browserNotificationsEnabled) {
       sendSafeBrowserNotification(
-        `تنبيه عاجل — ${settings.hallName}`,
+        `تنبيه عاجل — ${activeHallName}`,
         'لديك مناسبة مجدولة اليوم أو غداً. راجع لوحة الحجوزات.'
       );
     }
-    if (settings.soundAlertsEnabled) {
+    if (activeSettings.soundAlertsEnabled) {
       const timer = window.setTimeout(() => playChimeAlert(), 600);
       return () => window.clearTimeout(timer);
     }
   }, [
     licenseState?.activated,
     hasTodayOrTomorrow,
-    settings.browserNotificationsEnabled,
-    settings.soundAlertsEnabled,
-    settings.hallName,
+    activeSettings.browserNotificationsEnabled,
+    activeSettings.soundAlertsEnabled,
+    activeHallName,
   ]);
 
   const sampleCount = useMemo(
@@ -207,8 +234,40 @@ export default function App() {
   );
 
   const handleActivate = (next: LicenseState) => {
-    saveLicenseState(next);
-    setLicenseState(next);
+    const verified = validateLicenseKey(next.key);
+    const decodedHallName =
+      next.licensedHallName || verified.licensedHallName;
+    const resolvedLicense: LicenseState = {
+      ...next,
+      key: verified.normalizedKey || next.key,
+      mode: verified.mode || next.mode,
+      licensedHallName: decodedHallName,
+    };
+
+    saveLicenseState(resolvedLicense);
+    setLicenseState(resolvedLicense);
+
+    if (resolvedLicense.mode === 'full' && decodedHallName) {
+      setSettings((prev) => {
+        const updated = { ...prev, hallName: decodedHallName };
+        saveSettings(updated);
+        return updated;
+      });
+    }
+  };
+
+  const handleSaveSettings = (next: HallSettings) => {
+    if (licenseState?.mode === 'full' && licenseState.licensedHallName) {
+      const updated = {
+        ...next,
+        hallName: licenseState.licensedHallName,
+      };
+      saveSettings(updated);
+      setSettings(updated);
+      return;
+    }
+    saveSettings(next);
+    setSettings(next);
   };
 
   const handleLockApp = () => {
@@ -325,14 +384,21 @@ export default function App() {
   ) => {
     setBookings(importedBookings);
     if (importedSettings) {
-      setSettings((prev) => ({ ...prev, ...importedSettings }));
+      setSettings((prev) => ({
+        ...prev,
+        ...importedSettings,
+        hallName:
+          licenseState?.mode === 'full' && licenseState.licensedHallName
+            ? licenseState.licensedHallName
+            : importedSettings.hallName || prev.hallName,
+      }));
     }
   };
 
   // Show Activation Gate until unlocked with a valid license key
   if (!licenseState?.activated) {
     return (
-      <ActivationGate hallName={settings.hallName} onActivate={handleActivate} />
+      <ActivationGate hallName={activeHallName} onActivate={handleActivate} />
     );
   }
 
@@ -357,7 +423,7 @@ export default function App() {
       <LuxuryBackdrop />
 
       <Header
-        hallName={settings.hallName}
+        hallName={activeHallName}
         activeView={activeView}
         onChangeView={setActiveView}
         onNewBooking={() => handleOpenNewBooking()}
@@ -378,24 +444,35 @@ export default function App() {
               <div className="flex min-w-0 items-center gap-3">
                 <img
                   src={appLogoUrl}
-                  alt={settings.hallName}
+                  alt={activeHallName}
                   referrerPolicy="no-referrer"
                   className="h-10 w-10 shrink-0 rounded-xl border border-[#D4AF37]/40 bg-[#070B14] object-cover"
                 />
 
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-[#CBD5E1] sm:text-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-xs font-bold text-[#F3E5AB] sm:text-sm">
+                      {activeHallName}
+                    </span>
+                    {licenseState.mode === 'full' &&
+                      licenseState.licensedHallName && (
+                        <span className="rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/12 px-2 py-0.5 text-[10px] font-semibold text-[#E5C158]">
+                          اسم القاعة المرخّصة
+                        </span>
+                      )}
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] font-medium text-[#CBD5E1] sm:text-xs">
                     {todayFormatted}
-                    {settings.hallAddress ? ` • ${settings.hallAddress}` : ''}
+                    {activeSettings.hallAddress ? ` • ${activeSettings.hallAddress}` : ''}
                   </p>
                   <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                    {settings.hallPhone && (
+                    {activeSettings.hallPhone && (
                       <a
-                        href={`tel:${sanitizePhoneForLink(settings.hallPhone)}`}
+                        href={`tel:${sanitizePhoneForLink(activeSettings.hallPhone)}`}
                         dir="ltr"
                         className="inline-block font-mono text-[11px] font-medium text-[#E5C158] hover:text-[#F3E5AB] tabular-nums"
                       >
-                        {settings.hallPhone}
+                        {activeSettings.hallPhone}
                       </a>
                     )}
                     {licenseState.mode === 'trial' && (
@@ -470,7 +547,7 @@ export default function App() {
         {/* Modern 2x2 KPI Cards */}
         <StatsBar
           bookings={bookings}
-          currency={settings.currency}
+          currency={activeSettings.currency}
           onFilterAll={() => {
             setFilter('all');
             setActiveView('bookings');
@@ -489,8 +566,8 @@ export default function App() {
         {activeView === 'bookings' && (
           <UpcomingAlertsBanner
             bookings={bookings}
-            settings={settings}
-            onUpdateSettings={setSettings}
+            settings={activeSettings}
+            onUpdateSettings={handleSaveSettings}
             onAddPayment={(b) => setPaymentBookingId(b.id)}
             onPrintReceipt={(b) => setReceiptBookingId(b.id)}
             onOpenAlertsDrawer={handleOpenAlertsDrawer}
@@ -501,7 +578,7 @@ export default function App() {
         {activeView === 'bookings' && (
           <BookingsView
             bookings={bookings}
-            settings={settings}
+            settings={activeSettings}
             filter={filter}
             searchQuery={searchQuery}
             onResetFilters={() => {
@@ -519,7 +596,7 @@ export default function App() {
         {activeView === 'calendar' && (
           <CalendarView
             bookings={bookings}
-            settings={settings}
+            settings={activeSettings}
             onCreateBookingForDate={(dateStr) => handleOpenNewBooking(dateStr)}
             onEditBooking={handleOpenEditBooking}
           />
@@ -528,17 +605,17 @@ export default function App() {
         {activeView === 'reports' && (
           <ReportsView
             bookings={bookings}
-            settings={settings}
+            settings={activeSettings}
             onAddPayment={(b) => setPaymentBookingId(b.id)}
           />
         )}
 
         {activeView === 'settings' && (
           <SettingsView
-            settings={settings}
+            settings={activeSettings}
             bookings={bookings}
             licenseState={licenseState}
-            onSaveSettings={setSettings}
+            onSaveSettings={handleSaveSettings}
             onImportBackup={handleImportBackup}
             onClearSampleData={handleClearSampleData}
             onClearAllData={handleClearAllData}
@@ -569,9 +646,9 @@ export default function App() {
       <AlertsDrawer
         isOpen={alertsDrawerOpen}
         bookings={bookings}
-        settings={settings}
+        settings={activeSettings}
         onClose={() => setAlertsDrawerOpen(false)}
-        onUpdateSettings={setSettings}
+        onUpdateSettings={handleSaveSettings}
         onAddPayment={(b) => setPaymentBookingId(b.id)}
         onPrintReceipt={(b) => setReceiptBookingId(b.id)}
       />
@@ -581,7 +658,7 @@ export default function App() {
         editingBooking={editingBooking}
         prefilledDate={prefilledDate}
         existingBookings={bookings}
-        settings={settings}
+        settings={activeSettings}
         onClose={() => {
           setBookingModalOpen(false);
           setEditingBooking(null);
@@ -591,14 +668,14 @@ export default function App() {
 
       <PaymentModal
         booking={paymentBooking}
-        settings={settings}
+        settings={activeSettings}
         onClose={() => setPaymentBookingId(null)}
         onRecordPayment={handleRecordPayment}
       />
 
       <ReceiptPrintModal
         booking={receiptBooking}
-        settings={settings}
+        settings={activeSettings}
         onClose={() => setReceiptBookingId(null)}
       />
     </div>
