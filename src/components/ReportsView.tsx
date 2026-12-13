@@ -1,12 +1,15 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  CalendarDays,
   Download,
   MessageCircle,
   Phone,
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import { Booking, BookingPeriod, HallSettings } from '../types/booking';
+import { computeFinancialReports } from '../services/financeService';
+import { Booking, HallSettings } from '../types/booking';
 import {
   buildCustomerWhatsAppMessage,
   exportBookingsToCSV,
@@ -31,165 +34,170 @@ export function ReportsView({
   settings,
   onAddPayment,
 }: ReportsViewProps) {
-  const summary = useMemo(() => {
-    const totalValue = bookings.reduce((s, b) => s + b.totalAmount, 0);
-    const totalPaid = bookings.reduce((s, b) => s + b.paidAmount, 0);
-    const totalRemaining = bookings.reduce(
-      (s, b) => s + getRemainingAmount(b),
-      0
-    );
-    const totalGuests = bookings.reduce((s, b) => s + b.guestsCount, 0);
-    const avgGuests = bookings.length
-      ? Math.round(totalGuests / bookings.length)
-      : 0;
-    const avgValue = bookings.length
-      ? Math.round(totalValue / bookings.length)
-      : 0;
-    const collectionPct =
-      totalValue > 0 ? Math.round((totalPaid / totalValue) * 100) : 0;
+  const [selectedYear, setSelectedYear] = useState<string>('all');
+  const [selectedMonth, setSelectedMonth] = useState<string>('all');
 
-    return {
-      totalValue,
-      totalPaid,
-      totalRemaining,
-      totalGuests,
-      avgGuests,
-      avgValue,
-      collectionPct,
-    };
-  }, [bookings]);
-
-  const monthlyStats = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        monthKey: string;
-        count: number;
-        total: number;
-        paid: number;
-        remaining: number;
-      }
-    >();
-
+  const availableYears = useMemo(() => {
+    const set = new Set<string>();
     for (const b of bookings) {
-      const monthKey = b.date.slice(0, 7);
-      const curr = map.get(monthKey) ?? {
-        monthKey,
-        count: 0,
-        total: 0,
-        paid: 0,
-        remaining: 0,
-      };
-      curr.count += 1;
-      curr.total += b.totalAmount;
-      curr.paid += b.paidAmount;
-      curr.remaining += getRemainingAmount(b);
-      map.set(monthKey, curr);
+      if (b.date?.length >= 4) set.add(b.date.slice(0, 4));
     }
-
-    return Array.from(map.values()).sort((a, b) =>
-      b.monthKey.localeCompare(a.monthKey)
-    );
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [bookings]);
 
-  const maxMonthlyTotal = useMemo(
-    () => Math.max(1, ...monthlyStats.map((m) => m.total)),
-    [monthlyStats]
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>();
+    for (const b of bookings) {
+      if (b.date?.length >= 7) {
+        if (selectedYear === 'all' || b.date.startsWith(selectedYear)) {
+          set.add(b.date.slice(0, 7));
+        }
+      }
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [bookings, selectedYear]);
+
+  const report = useMemo(
+    () =>
+      computeFinancialReports(bookings, {
+        year: selectedYear !== 'all' ? selectedYear : undefined,
+        month: selectedMonth !== 'all' ? selectedMonth : undefined,
+      }),
+    [bookings, selectedYear, selectedMonth]
   );
 
-  const periodStats = useMemo(() => {
-    const periods: BookingPeriod[] = [
-      'full_day',
-      'half_day_evening',
-      'half_day_morning',
-    ];
-    return periods.map((period) => {
-      const list = bookings.filter((b) => b.period === period);
-      const revenue = list.reduce((s, b) => s + b.totalAmount, 0);
-      const guests = list.reduce((s, b) => s + b.guestsCount, 0);
-      return {
-        period,
-        label: getPeriodLabel(period),
-        count: list.length,
-        revenue,
-        avgGuests: list.length ? Math.round(guests / list.length) : 0,
-      };
-    });
-  }, [bookings]);
+  const filteredBookings = useMemo(
+    () =>
+      bookings.filter((b) => {
+        if (selectedYear !== 'all' && !b.date.startsWith(selectedYear)) return false;
+        if (selectedMonth !== 'all' && !b.date.startsWith(selectedMonth)) return false;
+        return true;
+      }),
+    [bookings, selectedYear, selectedMonth]
+  );
+
+  const maxMonthlyTotal = useMemo(
+    () => Math.max(1, ...report.monthlyBreakdown.map((m) => m.total)),
+    [report.monthlyBreakdown]
+  );
 
   const unpaidBookings = useMemo(
     () =>
-      bookings
+      filteredBookings
         .filter((b) => getRemainingAmount(b) > 0)
         .sort((a, b) => a.date.localeCompare(b.date)),
-    [bookings]
+    [filteredBookings]
   );
 
   return (
     <section aria-label="التقارير والتحليلات المالية" className="space-y-6">
-      {/* Top Executive Summary Header */}
-      <div className="flex flex-col justify-between gap-4 rounded-xl luxury-glass p-5 sm:flex-row sm:items-center">
+      {/* Top Executive Summary Header + Period Filters */}
+      <div className="flex flex-col justify-between gap-4 rounded-xl luxury-glass p-5 lg:flex-row lg:items-center">
         <div>
           <div className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4 text-[#E5C158]" aria-hidden="true" />
             <h2 className="text-base font-bold text-[#F8FAFC]">
-              التقرير المالي والأداء التشغيلي
+              التقرير المالي اليومي والشهري والسنوي
             </h2>
           </div>
           <p className="mt-1 text-xs text-[#94A3B8]">
-            تحليل فوري للإيرادات التعاقدية، نسب التحصيل، وتوزيع الفترات والذمم المالية.
+            حسابات دقيقة مرتبطة مباشرة بسجل الدفعات والتسويات (دون تقريبات عائمة).
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => exportBookingsToCSV(bookings, settings)}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.04] px-4 py-2 text-xs font-semibold text-[#F8FAFC] transition-colors hover:bg-white/[0.08] whitespace-nowrap shrink-0"
-        >
-          <Download className="h-4 w-4 text-[#E5C158]" aria-hidden="true" />
-          <span>تصدير التقرير إلى Excel</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={selectedYear}
+            onChange={(e) => {
+              setSelectedYear(e.target.value);
+              setSelectedMonth('all');
+            }}
+            aria-label="تصفية حسب السنة"
+            className="min-h-[38px] rounded-lg border border-white/[0.1] bg-[#070B14]/80 px-3 text-xs font-semibold text-[#F8FAFC] focus:border-[#D4AF37] focus:outline-none"
+          >
+            <option value="all">كل السنوات</option>
+            {availableYears.map((y) => (
+              <option key={y} value={y}>
+                سنة {y}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={selectedMonth}
+            onChange={(e) => setSelectedMonth(e.target.value)}
+            aria-label="تصفية حسب الشهر"
+            className="min-h-[38px] rounded-lg border border-white/[0.1] bg-[#070B14]/80 px-3 text-xs font-semibold text-[#F8FAFC] focus:border-[#D4AF37] focus:outline-none"
+          >
+            <option value="all">كل الأشهر</option>
+            {availableMonths.map((m) => (
+              <option key={m} value={m}>
+                {formatArabicMonthYear(m)}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => exportBookingsToCSV(filteredBookings, settings)}
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.04] px-4 py-2 text-xs font-semibold text-[#F8FAFC] transition-colors hover:bg-white/[0.08] whitespace-nowrap shrink-0"
+          >
+            <Download className="h-4 w-4 text-[#E5C158]" aria-hidden="true" />
+            <span>تصدير Excel</span>
+          </button>
+        </div>
       </div>
+
+      {report.discrepancyCount > 0 && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#F59E0B]/45 bg-[#F59E0B]/12 px-4 py-3 text-xs text-[#FDE68A]">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" aria-hidden="true" />
+          <span>
+            تم رصد {formatNumber(report.discrepancyCount)} حجز يحتوي على فرق بين الرصيد
+            المسجل ومجموع الدفعات التفصيلية (من بيانات مرحلة سابقة). راجع سجل التدقيق أو
+            افتح نافذة الدفعات للحجز المعني.
+          </span>
+        </div>
+      )}
 
       {/* 4 Financial Metrics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl luxury-glass p-4">
           <p className="text-xs text-[#94A3B8]">إجمالي قيمة العقود</p>
           <p className="mt-2 font-mono text-xl font-semibold text-[#F8FAFC] tabular-nums">
-            {formatCurrency(summary.totalValue, settings.currency)}
+            {formatCurrency(report.totalContractValue, settings.currency)}
           </p>
           <p className="mt-1 text-xs text-[#64748B] tabular-nums">
-            متوسط قيمة الحجز: {formatCurrency(summary.avgValue, settings.currency)}
+            متوسط الحجز: {formatCurrency(report.avgContractValue, settings.currency)}
           </p>
         </div>
 
         <div className="rounded-xl luxury-glass p-4">
           <p className="text-xs text-[#94A3B8]">نسبة التحصيل الفعلية</p>
           <p className="mt-2 font-mono text-xl font-semibold text-[#10B981] tabular-nums">
-            {summary.collectionPct}%
+            {report.collectionPct}%
           </p>
           <p className="mt-1 text-xs text-[#64748B] tabular-nums">
-            محصل: {formatCurrency(summary.totalPaid, settings.currency)}
+            محصل: {formatCurrency(report.totalPaidFromBookings, settings.currency)}
           </p>
         </div>
 
         <div className="rounded-xl luxury-glass p-4">
           <p className="text-xs text-[#94A3B8]">إجمالي الذمم غير المحصلة</p>
           <p className="mt-2 font-mono text-xl font-semibold text-[#F59E0B] tabular-nums">
-            {formatCurrency(summary.totalRemaining, settings.currency)}
+            {formatCurrency(report.totalRemaining, settings.currency)}
           </p>
           <p className="mt-1 text-xs text-[#64748B] tabular-nums">
-            موزعة على {formatNumber(unpaidBookings.length)} حجز
+            موزعة على {formatNumber(report.unpaidCount)} حجز
           </p>
         </div>
 
         <div className="rounded-xl luxury-glass p-4">
           <p className="text-xs text-[#94A3B8]">متوسط عدد الضيوف</p>
           <p className="mt-2 font-mono text-xl font-semibold text-[#E5C158] tabular-nums">
-            {formatNumber(summary.avgGuests)} ضيف
+            {formatNumber(report.avgGuests)} ضيف
           </p>
           <p className="mt-1 text-xs text-[#64748B] tabular-nums">
-            إجمالي الضيوف: {formatNumber(summary.totalGuests)}
+            إجمالي الضيوف: {formatNumber(report.totalGuests)}
           </p>
         </div>
       </div>
@@ -201,13 +209,13 @@ export function ReportsView({
             الإيرادات حسب الشهر
           </h3>
 
-          {monthlyStats.length === 0 ? (
+          {report.monthlyBreakdown.length === 0 ? (
             <p className="py-10 text-center text-sm text-[#64748B]">
-              لا توجد بيانات مالية لعرضها بعد.
+              لا توجد بيانات مالية لعرضها ضمن النطاق المحدد.
             </p>
           ) : (
             <div className="mt-4 space-y-4">
-              {monthlyStats.map((m) => {
+              {report.monthlyBreakdown.map((m) => {
                 const paidPct = Math.round((m.paid / maxMonthlyTotal) * 100);
                 const remPct = Math.round((m.remaining / maxMonthlyTotal) * 100);
                 return (
@@ -250,35 +258,101 @@ export function ReportsView({
           )}
         </div>
 
-        <div className="rounded-xl luxury-glass p-5">
-          <h3 className="border-b border-white/[0.07] pb-3 text-sm font-bold text-[#F8FAFC]">
-            توزيع أنواع الحجز
-          </h3>
-          <div className="mt-4 divide-y divide-white/[0.06]">
-            {periodStats.map((p) => {
-              const share = bookings.length
-                ? Math.round((p.count / bookings.length) * 100)
-                : 0;
-              return (
-                <div key={p.period} className="py-3.5 first:pt-0 last:pb-0">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-semibold text-[#F8FAFC]">{p.label}</span>
-                    <span className="font-mono text-xs font-semibold text-[#E5C158] tabular-nums">
-                      {formatNumber(p.count)} ({share}%)
-                    </span>
+        <div className="space-y-6">
+          <div className="rounded-xl luxury-glass p-5">
+            <h3 className="border-b border-white/[0.07] pb-3 text-sm font-bold text-[#F8FAFC]">
+              توزيع أنواع الحجز
+            </h3>
+            <div className="mt-4 divide-y divide-white/[0.06]">
+              {report.periodBreakdown.map((p) => {
+                const share = report.bookingCount
+                  ? Math.round((p.count / report.bookingCount) * 100)
+                  : 0;
+                return (
+                  <div key={p.period} className="py-3.5 first:pt-0 last:pb-0">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-semibold text-[#F8FAFC]">
+                        {getPeriodLabel(p.period)}
+                      </span>
+                      <span className="font-mono text-xs font-semibold text-[#E5C158] tabular-nums">
+                        {formatNumber(p.count)} ({share}%)
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between text-xs text-[#94A3B8] tabular-nums">
+                      <span>متوسط {formatNumber(p.avgGuests)} ضيف</span>
+                      <span className="font-mono text-[#CBD5E1]">
+                        {formatCurrency(p.revenue, settings.currency)}
+                      </span>
+                    </div>
                   </div>
-                  <div className="mt-1.5 flex items-center justify-between text-xs text-[#94A3B8] tabular-nums">
-                    <span>متوسط {formatNumber(p.avgGuests)} ضيف</span>
-                    <span className="font-mono text-[#CBD5E1]">
-                      {formatCurrency(p.revenue, settings.currency)}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
+
+          {report.yearlyBreakdown.length > 0 && (
+            <div className="rounded-xl luxury-glass p-5">
+              <h3 className="border-b border-white/[0.07] pb-3 text-sm font-bold text-[#F8FAFC]">
+                الملخص السنوي
+              </h3>
+              <div className="mt-3 divide-y divide-white/[0.06]">
+                {report.yearlyBreakdown.map((y) => (
+                  <div key={y.yearKey} className="flex items-center justify-between py-2.5 text-xs">
+                    <div>
+                      <span className="font-mono font-bold text-[#F8FAFC]">{y.yearKey}</span>
+                      <span className="mr-2 text-[#64748B]">({y.count} حجز)</span>
+                    </div>
+                    <span className="font-mono font-semibold text-[#10B981] tabular-nums">
+                      {formatCurrency(y.paid, settings.currency)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Daily Collections Ledger */}
+      {report.dailyCollections.length > 0 && (
+        <div className="rounded-xl luxury-glass">
+          <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
+            <div className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-[#E5C158]" aria-hidden="true" />
+              <h3 className="text-sm font-bold text-[#F8FAFC]">
+                التحصيل النقدي اليومي حسب تاريخ الدفع
+              </h3>
+            </div>
+            <span className="font-mono text-xs font-semibold text-[#10B981] tabular-nums">
+              {formatCurrency(report.totalLedgerCollected, settings.currency)}
+            </span>
+          </div>
+          <div className="max-h-56 divide-y divide-white/[0.06] overflow-y-auto">
+            {report.dailyCollections.map((d) => (
+              <div
+                key={d.date}
+                className="flex items-center justify-between px-5 py-2.5 text-xs"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="font-mono font-semibold text-[#F8FAFC] tabular-nums">
+                    {formatShortNumericDate(d.date)}
+                  </span>
+                  <span className="text-[#94A3B8]">
+                    {formatNumber(d.paymentsCount)} عملية دفع
+                  </span>
+                </div>
+                <span
+                  className={`font-mono font-bold tabular-nums ${
+                    d.collected >= 0 ? 'text-[#10B981]' : 'text-[#EF4444]'
+                  }`}
+                >
+                  {formatCurrency(d.collected, settings.currency)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Outstanding Balances Ledger */}
       <div className="rounded-xl luxury-glass">
@@ -287,13 +361,13 @@ export function ReportsView({
             سجل الذمم المالية المستحقة ({unpaidBookings.length})
           </h3>
           <span className="font-mono text-xs font-semibold text-[#F59E0B] tabular-nums">
-            الإجمالي: {formatCurrency(summary.totalRemaining, settings.currency)}
+            الإجمالي: {formatCurrency(report.totalRemaining, settings.currency)}
           </span>
         </div>
 
         {unpaidBookings.length === 0 ? (
           <p className="p-8 text-center text-sm text-[#10B981]">
-            ممتاز! جميع الحجوزات الحالية مسددة بالكامل.
+            ممتاز! جميع الحجوزات في هذا النطاق مسددة بالكامل.
           </p>
         ) : (
           <div className="divide-y divide-white/[0.06]">

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pencil, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Pencil, Search, X } from 'lucide-react';
 import { ActivationGate } from './components/ActivationGate';
 import { AlertsDrawer } from './components/AlertsDrawer';
 import { BookingModal } from './components/BookingModal';
@@ -8,16 +8,66 @@ import { CalendarView } from './components/CalendarView';
 import { Header } from './components/Header';
 import { LuxuryBackdrop } from './components/LuxuryBackdrop';
 import { PaymentModal } from './components/PaymentModal';
+import { PinLockGate } from './components/PinLockGate';
 import { ReceiptPrintModal } from './components/ReceiptPrintModal';
 import { ReportsView } from './components/ReportsView';
 import { SettingsView } from './components/SettingsView';
 import { StatsBar } from './components/StatsBar';
+import { SyncConflictModal } from './components/SyncConflictModal';
 import { UpcomingAlertsBanner } from './components/UpcomingAlertsBanner';
-import { ActiveView, Booking, FilterType, HallSettings } from './types/booking';
+import { DEFAULT_HALL_ID, getQaaatiDb } from './db/qaaatiDb';
+import {
+  createOrUpdateHallProfile,
+  disableHallPinLock,
+  ensureDeviceRegistered,
+  getActiveHallId,
+  getOrCreateDeviceId,
+  isPinLockConfigured,
+  listHalls,
+  setActiveHallId,
+  setHallPinLock,
+  verifyHallPin,
+} from './services/accountService';
+import {
+  BackupInspectionPreview,
+  restoreBackupAtomic,
+  RestoreBackupResult,
+} from './services/backupService';
+import {
+  buildAuditEntry,
+  clearAllBookingsAtomic,
+  clearSampleBookingsAtomic,
+  deleteBookingAtomic,
+  ensureReceiptSequenceFloorInTx,
+  listActiveBookings,
+  recordPaymentAtomic,
+  reversePaymentAtomic,
+  saveBookingAtomic,
+} from './services/bookingService';
+import {
+  PRODUCTION_DEFAULT_SETTINGS,
+  runLegacyMigrationIfNeeded,
+} from './services/migrationService';
+import {
+  getOrInitSyncState,
+  resolveSyncConflictAtomic,
+  runSyncCycle,
+  SyncRunSummary,
+} from './services/syncService';
+import {
+  ActiveView,
+  AuditLogEntry,
+  Booking,
+  FilterType,
+  HallRecord,
+  HallSettings,
+  MigrationReport,
+  SyncConflictRecord,
+  SyncStateRecord,
+} from './types/booking';
 import {
   getDayDifferenceFromToday,
   getRemainingAmount,
-  getTodayString,
   playChimeAlert,
   sanitizePhoneForLink,
   sendSafeBrowserNotification,
@@ -32,43 +82,46 @@ import {
   validateLicenseKey,
 } from './utils/license';
 import {
-  generateReceiptNumber,
-  generateSampleBookings,
-  loadBookings,
-  loadSeenAlerts,
-  loadSettings,
-  saveBookings,
-  saveSeenAlerts,
-  saveSettings,
-} from './utils/storage';
-import {
   isNativeAndroid,
   registerNativeBackButton,
   requestNativeNotificationPermission,
   syncNativeBookingNotifications,
 } from './utils/nativeAndroid';
+import { generateSampleBookings } from './utils/storage';
 import appLogoUrl from './assets/images/app_icon_logo_1796975351178.jpg';
 
 export default function App() {
+  const db = useMemo(() => getQaaatiDb(), []);
+  const deviceId = useMemo(() => getOrCreateDeviceId(), []);
+
+  const [dbReady, setDbReady] = useState(false);
+  const [startupError, setStartupError] = useState<string | null>(null);
+  const [hallId, setHallId] = useState<string>(DEFAULT_HALL_ID);
+  const [halls, setHalls] = useState<HallRecord[]>([]);
+  const [migrationBanner, setMigrationBanner] = useState<MigrationReport | null>(
+    null
+  );
+
   const [licenseState, setLicenseState] = useState<LicenseState | null>(() =>
     loadLicenseState()
   );
-  const [bookings, setBookings] = useState<Booking[]>(() => loadBookings());
-  const [settings, setSettings] = useState<HallSettings>(() => {
-    const initialSettings = loadSettings();
-    const initialLicense = loadLicenseState();
-    if (
-      initialLicense?.activated &&
-      initialLicense.mode === 'full' &&
-      initialLicense.licensedHallName
-    ) {
-      return { ...initialSettings, hallName: initialLicense.licensedHallName };
-    }
-    return initialSettings;
-  });
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [settings, setSettings] = useState<HallSettings>(
+    PRODUCTION_DEFAULT_SETTINGS
+  );
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [syncState, setSyncState] = useState<SyncStateRecord | null>(null);
+  const [pendingOutboxCount, setPendingOutboxCount] = useState(0);
+  const [syncConflicts, setSyncConflicts] = useState<SyncConflictRecord[]>([]);
+  const [conflictModalOpen, setConflictModalOpen] = useState(false);
+
+  const [pinEnabled, setPinEnabled] = useState(false);
+  const [pinLocked, setPinLocked] = useState(false);
+
   const [activeView, setActiveView] = useState<ActiveView>('bookings');
   const [filter, setFilter] = useState<FilterType>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [globalError, setGlobalError] = useState<string | null>(null);
 
   // Modals & Drawers state
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
@@ -77,9 +130,7 @@ export default function App() {
   const [paymentBookingId, setPaymentBookingId] = useState<string | null>(null);
   const [receiptBookingId, setReceiptBookingId] = useState<string | null>(null);
   const [alertsDrawerOpen, setAlertsDrawerOpen] = useState(false);
-  const [seenAlertKeys, setSeenAlertKeys] = useState<string[]>(() =>
-    loadSeenAlerts()
-  );
+  const [seenAlertKeys, setSeenAlertKeys] = useState<string[]>([]);
   const [trialRemainingMs, setTrialRemainingMs] = useState<number | null>(() => {
     const initLic = loadLicenseState();
     return initLic?.mode === 'trial' ? getTrialStatus().remainingMs : null;
@@ -89,6 +140,110 @@ export default function App() {
   );
   const hasPlayedSessionAlertRef = useRef(false);
   const backButtonHandlerRef = useRef<() => boolean>(() => false);
+
+  const loadHallData = useCallback(
+    async (targetHallId: string) => {
+      const [
+        activeBookings,
+        storedSettings,
+        allHalls,
+        logs,
+        sState,
+        outboxPending,
+        openConflicts,
+        seenMeta,
+        hasPin,
+      ] = await Promise.all([
+        listActiveBookings(db, targetHallId),
+        db.hall_settings.get(targetHallId),
+        listHalls(db),
+        db.audit_logs
+          .where('[hallId+createdAt]')
+          .between([targetHallId, ''], [targetHallId, '\uffff'])
+          .reverse()
+          .limit(50)
+          .toArray(),
+        getOrInitSyncState(db, targetHallId),
+        db.sync_outbox
+          .where('[hallId+status]')
+          .equals([targetHallId, 'pending'])
+          .count(),
+        db.sync_conflicts
+          .where('hallId')
+          .equals(targetHallId)
+          .filter((c) => !c.resolvedAt)
+          .toArray(),
+        db.app_metadata.get(`seen_alerts_${targetHallId}`),
+        isPinLockConfigured(db, targetHallId),
+      ]);
+
+      setBookings(activeBookings);
+      setSettings(
+        storedSettings || {
+          ...PRODUCTION_DEFAULT_SETTINGS,
+          hallId: targetHallId,
+        }
+      );
+      setHalls(allHalls);
+      setAuditLogs(logs);
+      setSyncState(sState);
+      setPendingOutboxCount(outboxPending);
+      setSyncConflicts(openConflicts);
+      setSeenAlertKeys(
+        Array.isArray(seenMeta?.value) ? seenMeta.value.map(String) : []
+      );
+      setPinEnabled(hasPin);
+      return { activeBookings, hasPin };
+    },
+    [db]
+  );
+
+  // Initialize Dexie, migrate legacy localStorage if present, and load active hall
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const activeId = await getActiveHallId(db);
+        const migReport = await runLegacyMigrationIfNeeded(db, activeId, deviceId);
+
+        const existingHall = await db.halls.get(activeId);
+        if (!existingHall) {
+          await createOrUpdateHallProfile(db, {
+            id: activeId,
+            name: PRODUCTION_DEFAULT_SETTINGS.hallName,
+            currency: PRODUCTION_DEFAULT_SETTINGS.currency,
+          });
+        }
+        await ensureDeviceRegistered(db, activeId);
+        const { hasPin } = await loadHallData(activeId);
+
+        if (!cancelled) {
+          setHallId(activeId);
+          setPinLocked(hasPin);
+          if (
+            migReport.migratedBookings > 0 ||
+            migReport.flaggedDiscrepancies > 0 ||
+            migReport.correctedReceiptCollisions > 0
+          ) {
+            setMigrationBanner(migReport);
+          }
+          setDbReady(true);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setStartupError(
+            err instanceof Error
+              ? err.message
+              : 'تعذر تهيئة قاعدة البيانات المحلية IndexedDB.'
+          );
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [db, deviceId, loadHallData]);
 
   const activeHallName =
     licenseState?.activated &&
@@ -106,7 +261,11 @@ export default function App() {
   );
 
   backButtonHandlerRef.current = () => {
-    if (!licenseState?.activated) return false;
+    if (!licenseState?.activated || pinLocked) return false;
+    if (conflictModalOpen) {
+      setConflictModalOpen(false);
+      return true;
+    }
     if (receiptBookingId) {
       setReceiptBookingId(null);
       return true;
@@ -131,29 +290,24 @@ export default function App() {
     return false;
   };
 
-  // Native Android startup: hardware back button + LocalNotifications permission
   useEffect(() => {
     if (!isNativeAndroid()) return;
-
     const cleanupBack = registerNativeBackButton(() =>
       backButtonHandlerRef.current()
     );
-
-    requestNativeNotificationPermission().then((granted) => {
-      if (granted) {
-        syncNativeBookingNotifications(bookings, activeSettings);
+    void requestNativeNotificationPermission().then((granted) => {
+      if (granted && dbReady) {
+        void syncNativeBookingNotifications(bookings, activeSettings);
       }
     });
-
     return cleanupBack;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Re-sync native Android notifications whenever bookings or hall settings change
   useEffect(() => {
-    if (!isNativeAndroid() || !licenseState?.activated) return;
-    syncNativeBookingNotifications(bookings, activeSettings);
-  }, [bookings, activeSettings, licenseState?.activated]);
+    if (!dbReady || !isNativeAndroid() || !licenseState?.activated) return;
+    void syncNativeBookingNotifications(bookings, activeSettings);
+  }, [dbReady, bookings, activeSettings, licenseState?.activated]);
 
   // Enforce 30-minute trial countdown and auto-lock on expiration
   useEffect(() => {
@@ -198,17 +352,10 @@ export default function App() {
     };
   }, [licenseState?.activated, licenseState?.mode]);
 
-  // Persist bookings and settings
   useEffect(() => {
-    saveBookings(bookings);
-  }, [bookings]);
+    document.title = `${activeHallName} — QAAATI PRO 2.0`;
+  }, [activeHallName]);
 
-  useEffect(() => {
-    saveSettings(activeSettings);
-    document.title = `${activeHallName} — إدارة الحجوزات`;
-  }, [activeSettings, activeHallName]);
-
-  // Calculate owner alert signatures & unseen badge count
   const { unseenAlertsCount, currentAlertKeys, hasTodayOrTomorrow } = useMemo(() => {
     const keys: string[] = [];
     const seenSet = new Set(seenAlertKeys);
@@ -242,13 +389,18 @@ export default function App() {
     if (currentAlertKeys.length > 0) {
       const merged = Array.from(new Set([...seenAlertKeys, ...currentAlertKeys]));
       setSeenAlertKeys(merged);
-      saveSeenAlerts(merged);
+      void db.app_metadata.put({
+        key: `seen_alerts_${hallId}`,
+        value: merged,
+        updatedAt: new Date().toISOString(),
+      });
     }
   };
 
-  // Gentle chime & device notification once per activated session if Today/Tomorrow booking exists
   useEffect(() => {
-    if (!licenseState?.activated || hasPlayedSessionAlertRef.current) return;
+    if (!dbReady || !licenseState?.activated || pinLocked || hasPlayedSessionAlertRef.current) {
+      return;
+    }
     if (!hasTodayOrTomorrow) return;
 
     hasPlayedSessionAlertRef.current = true;
@@ -263,7 +415,9 @@ export default function App() {
       return () => window.clearTimeout(timer);
     }
   }, [
+    dbReady,
     licenseState?.activated,
+    pinLocked,
     hasTodayOrTomorrow,
     activeSettings.browserNotificationsEnabled,
     activeSettings.soundAlertsEnabled,
@@ -286,46 +440,91 @@ export default function App() {
   );
 
   const handleActivate = (next: LicenseState) => {
-    const verified = validateLicenseKey(next.key);
-    const decodedHallName =
-      next.licensedHallName || verified.licensedHallName;
-    const resolvedLicense: LicenseState = {
-      ...next,
-      key: verified.normalizedKey || next.key,
-      mode: verified.mode || next.mode,
-      licensedHallName: decodedHallName,
-    };
+    let resolvedLicense: LicenseState = next;
+    if (next.format !== 'v2') {
+      const verified = validateLicenseKey(next.key);
+      const decodedHallName = next.licensedHallName || verified.licensedHallName;
+      resolvedLicense = {
+        ...next,
+        format: 'legacy',
+        key: verified.normalizedKey || next.key,
+        mode: verified.mode || next.mode,
+        licensedHallName: decodedHallName,
+      };
+    }
 
     saveLicenseState(resolvedLicense);
     setLicenseState(resolvedLicense);
     setTrialExpiredNotice(false);
-    if (resolvedLicense.mode === 'trial') {
-      setTrialRemainingMs(getTrialStatus().remainingMs);
-    } else {
-      setTrialRemainingMs(null);
-    }
+    setTrialRemainingMs(
+      resolvedLicense.mode === 'trial' ? getTrialStatus().remainingMs : null
+    );
 
-    if (resolvedLicense.mode === 'full' && decodedHallName) {
-      setSettings((prev) => {
-        const updated = { ...prev, hallName: decodedHallName };
-        saveSettings(updated);
-        return updated;
-      });
+    const lockedName = resolvedLicense.licensedHallName;
+    if (resolvedLicense.mode === 'full' && lockedName) {
+      const nextSettings: HallSettings & { hallId: string } = {
+        ...settings,
+        hallId,
+        hallName: lockedName,
+        updatedAt: new Date().toISOString(),
+      };
+      setSettings(nextSettings);
+      void db.transaction('rw', [db.hall_settings, db.halls, db.audit_logs], async () => {
+        await db.hall_settings.put(nextSettings);
+        const h = await db.halls.get(hallId);
+        if (h) {
+          await db.halls.put({ ...h, name: lockedName, updatedAt: new Date().toISOString() });
+        }
+        await db.audit_logs.add(
+          buildAuditEntry({
+            hallId,
+            deviceId,
+            action: 'license_activated',
+            entityType: 'license',
+            entityId: resolvedLicense.licenseId || resolvedLicense.key.slice(0, 20),
+            summary: `تفعيل ترخيص (${resolvedLicense.format || 'legacy'}) باسم «${lockedName}»`,
+          })
+        );
+      }).then(() => loadHallData(hallId));
     }
   };
 
-  const handleSaveSettings = (next: HallSettings) => {
-    if (licenseState?.mode === 'full' && licenseState.licensedHallName) {
-      const updated = {
-        ...next,
-        hallName: licenseState.licensedHallName,
-      };
-      saveSettings(updated);
-      setSettings(updated);
-      return;
-    }
-    saveSettings(next);
-    setSettings(next);
+  const handleSaveSettings = async (next: HallSettings) => {
+    const resolvedName =
+      licenseState?.mode === 'full' && licenseState.licensedHallName
+        ? licenseState.licensedHallName
+        : next.hallName;
+    const updated = {
+      ...next,
+      hallId,
+      hallName: resolvedName,
+      updatedAt: new Date().toISOString(),
+    };
+    await db.transaction('rw', [db.hall_settings, db.halls, db.audit_logs], async () => {
+      await db.hall_settings.put(updated);
+      const existingHall = await db.halls.get(hallId);
+      if (existingHall) {
+        await db.halls.put({
+          ...existingHall,
+          name: resolvedName,
+          phone: updated.hallPhone,
+          address: updated.hallAddress,
+          currency: updated.currency,
+          updatedAt: updated.updatedAt!,
+        });
+      }
+      await db.audit_logs.add(
+        buildAuditEntry({
+          hallId,
+          deviceId,
+          action: 'settings_updated',
+          entityType: 'settings',
+          entityId: hallId,
+          summary: `تحديث إعدادات القاعة (${resolvedName})`,
+        })
+      );
+    });
+    await loadHallData(hallId);
   };
 
   const handleLockApp = () => {
@@ -346,120 +545,185 @@ export default function App() {
     setBookingModalOpen(true);
   };
 
-  const handleSaveBooking = (
+  const handleSaveBooking = async (
     data: Omit<Booking, 'id' | 'receiptNumber' | 'createdAt' | 'payments'>,
     editingId?: string
   ) => {
-    if (editingId) {
-      setBookings((prev) =>
-        prev.map((b) =>
-          b.id === editingId
-            ? {
-                ...b,
-                ...data,
-                isSample: false,
-              }
-            : b
-        )
-      );
-    } else {
-      const today = getTodayString();
-      const newBooking: Booking = {
-        ...data,
-        id: `bk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        receiptNumber: generateReceiptNumber(bookings),
-        payments:
-          data.paidAmount > 0
-            ? [
-                {
-                  id: `pay-${Date.now()}`,
-                  amount: data.paidAmount,
-                  date: today,
-                  note: 'دفعة أولى عند الحجز',
-                },
-              ]
-            : [],
-        createdAt: new Date().toISOString(),
-        isSample: false,
-      };
-      setBookings((prev) => [newBooking, ...prev]);
-    }
+    await saveBookingAtomic(db, hallId, deviceId, data, editingId);
+    await loadHallData(hallId);
     setBookingModalOpen(false);
     setEditingBooking(null);
   };
 
-  const handleDeleteBooking = (id: string) => {
-    setBookings((prev) => prev.filter((b) => b.id !== id));
-  };
-
-  const handleRecordPayment = (bookingId: string, amount: number, note: string) => {
-    const today = getTodayString();
-    setBookings((prev) =>
-      prev.map((b) => {
-        if (b.id !== bookingId) return b;
-        const nextPaid = Math.min(b.totalAmount, b.paidAmount + amount);
-        return {
-          ...b,
-          paidAmount: nextPaid,
-          payments: [
-            ...(b.payments || []),
-            {
-              id: `pay-${Date.now()}`,
-              amount,
-              date: today,
-              note,
-            },
-          ],
-        };
-      })
-    );
-    setPaymentBookingId(null);
-  };
-
-  const handleClearSampleData = () => {
-    setBookings((prev) => prev.filter((b) => !b.isSample));
-  };
-
-  const handleLoadSampleData = () => {
-    setBookings((prev) => {
-      const existingIds = new Set(prev.map((b) => b.id));
-      const samples = generateSampleBookings().filter(
-        (s) => !existingIds.has(s.id)
-      );
-      return [...prev, ...samples];
-    });
-  };
-
-  const handleClearAllData = () => {
-    setBookings([]);
-    setSeenAlertKeys([]);
-    saveSeenAlerts([]);
-  };
-
-  const handleImportBackup = (
-    importedBookings: Booking[],
-    importedSettings?: HallSettings
-  ) => {
-    setBookings(importedBookings);
-    if (importedSettings) {
-      setSettings((prev) => ({
-        ...prev,
-        ...importedSettings,
-        hallName:
-          licenseState?.mode === 'full' && licenseState.licensedHallName
-            ? licenseState.licensedHallName
-            : importedSettings.hallName || prev.hallName,
-      }));
+  const handleDeleteBooking = async (id: string) => {
+    try {
+      await deleteBookingAtomic(db, hallId, deviceId, id);
+      await loadHallData(hallId);
+    } catch (err) {
+      setGlobalError(err instanceof Error ? err.message : 'تعذر حذف الحجز.');
     }
   };
 
-  // Show Activation Gate until unlocked with a valid license key
+  const handleRecordPayment = async (
+    bookingId: string,
+    amount: number,
+    date: string,
+    note: string
+  ) => {
+    await recordPaymentAtomic(db, hallId, deviceId, bookingId, {
+      amount,
+      date,
+      note,
+    });
+    await loadHallData(hallId);
+    setPaymentBookingId(null);
+  };
+
+  const handleReversePayment = async (
+    bookingId: string,
+    targetPaymentId: string,
+    reason: string,
+    date: string
+  ) => {
+    await reversePaymentAtomic(db, hallId, deviceId, {
+      bookingId,
+      targetPaymentId,
+      reason,
+      date,
+    });
+    await loadHallData(hallId);
+  };
+
+  const handleClearSampleData = async () => {
+    await clearSampleBookingsAtomic(db, hallId, deviceId);
+    await loadHallData(hallId);
+  };
+
+  const handleLoadSampleData = async () => {
+    const samples = generateSampleBookings().map((b) => ({
+      ...b,
+      hallId,
+      deletedAt: null,
+      version: 1,
+      syncStatus: 'pending' as const,
+      payments: b.payments.map((p) => ({
+        ...p,
+        hallId,
+        bookingId: b.id,
+        kind: 'payment' as const,
+      })),
+    }));
+    await db.transaction('rw', [db.bookings, db.payments, db.receipt_sequences], async () => {
+      for (const s of samples) {
+        const exists = await db.bookings.get(s.id);
+        if (!exists || exists.deletedAt) {
+          await db.bookings.put(s);
+          for (const p of s.payments) {
+            await db.payments.put(p);
+          }
+        }
+      }
+      await ensureReceiptSequenceFloorInTx(db, hallId, samples);
+    });
+    await loadHallData(hallId);
+  };
+
+  const handleClearAllData = async () => {
+    await clearAllBookingsAtomic(db, hallId, deviceId);
+    setSeenAlertKeys([]);
+    await db.app_metadata.delete(`seen_alerts_${hallId}`);
+    await loadHallData(hallId);
+  };
+
+  const handleRestoreBackup = async (
+    preview: BackupInspectionPreview,
+    mode: 'merge' | 'replace'
+  ): Promise<RestoreBackupResult> => {
+    const res = await restoreBackupAtomic(db, hallId, deviceId, preview, mode);
+    await loadHallData(hallId);
+    return res;
+  };
+
+  const handleSwitchHall = async (nextHallId: string) => {
+    await setActiveHallId(db, nextHallId);
+    await ensureDeviceRegistered(db, nextHallId);
+    setHallId(nextHallId);
+    const { hasPin } = await loadHallData(nextHallId);
+    setPinLocked(hasPin);
+  };
+
+  const handleCreateHall = async (name: string) => {
+    const created = await createOrUpdateHallProfile(db, { name });
+    await handleSwitchHall(created.id);
+  };
+
+  const handleSetPin = async (pin: string) => {
+    await setHallPinLock(db, hallId, deviceId, pin);
+    await loadHallData(hallId);
+  };
+
+  const handleDisablePin = async () => {
+    await disableHallPinLock(db, hallId, deviceId);
+    setPinLocked(false);
+    await loadHallData(hallId);
+  };
+
+  const handleToggleSync = async (enabled: boolean) => {
+    const curr = await getOrInitSyncState(db, hallId);
+    await db.sync_state.put({ ...curr, syncEnabled: enabled });
+    await loadHallData(hallId);
+  };
+
+  const handleTriggerSync = async (): Promise<SyncRunSummary> => {
+    const res = await runSyncCycle(db, hallId, deviceId);
+    await loadHallData(hallId);
+    return res;
+  };
+
+  const handleResolveConflict = async (
+    conflictId: string,
+    choice: 'keep_local' | 'keep_remote'
+  ) => {
+    await resolveSyncConflictAtomic(db, hallId, deviceId, conflictId, choice);
+    await loadHallData(hallId);
+  };
+
+  if (startupError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#070B14] p-6 text-center text-[#F8FAFC]">
+        <div className="luxury-glass max-w-md rounded-2xl p-6 space-y-3">
+          <AlertTriangle className="mx-auto h-10 w-10 text-[#EF4444]" />
+          <h1 className="text-lg font-bold">تعذر تشغيل قاعدة البيانات المحلية</h1>
+          <p className="text-xs text-[#CBD5E1]">{startupError}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!dbReady) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#070B14] text-sm font-semibold text-[#F3E5AB]">
+        جاري تهيئة قاعتي برو (QAAATI PRO 2.0)...
+      </div>
+    );
+  }
+
   if (!licenseState?.activated) {
     return (
       <ActivationGate
         hallName={activeHallName}
         trialExpiredNotice={trialExpiredNotice}
         onActivate={handleActivate}
+      />
+    );
+  }
+
+  if (pinLocked) {
+    return (
+      <PinLockGate
+        hallName={activeHallName}
+        onVerifyPin={(pin) => verifyHallPin(db, hallId, pin)}
+        onUnlocked={() => setPinLocked(false)}
       />
     );
   }
@@ -493,16 +757,77 @@ export default function App() {
         alertsCount={unseenAlertsCount}
         licenseMode={licenseState.mode}
         trialRemainingMs={trialRemainingMs}
+        pinEnabled={pinEnabled}
+        onTriggerPinLock={() => setPinLocked(true)}
       />
 
       <main className="no-print relative z-10 mx-auto max-w-7xl space-y-4 px-3.5 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:space-y-5 sm:px-6 sm:pt-5 lg:px-8">
-        {/* Compact Executive Overview Strip (No Duplication + Instant Search & Filters) */}
+        {globalError && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#EF4444]/45 bg-[#EF4444]/15 px-4 py-3 text-xs text-[#FCA5A5]">
+            <span>{globalError}</span>
+            <button type="button" onClick={() => setGlobalError(null)} aria-label="إغلاق">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {migrationBanner && (
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-[#10B981]/35 bg-[#10B981]/10 px-4 py-3 text-xs text-[#D1FAE5]">
+            <div className="flex items-start gap-2">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#10B981]" />
+              <div>
+                <p className="font-bold">
+                  اكتمل ترحيل بياناتك بأمان إلى قاعدة البيانات المحلية الجديدة (IndexedDB):
+                </p>
+                <p className="mt-0.5 text-[#A7F3D0]">
+                  تم نقل {migrationBanner.migratedBookings} حجز و{' '}
+                  {migrationBanner.migratedPayments} دفعة مالية
+                  {migrationBanner.correctedReceiptCollisions > 0
+                    ? ` · تصحيح ${migrationBanner.correctedReceiptCollisions} رقم وصل مكرر`
+                    : ''}
+                  {migrationBanner.flaggedDiscrepancies > 0
+                    ? ` · رصد ${migrationBanner.flaggedDiscrepancies} فروقات مالية للمراجعة`
+                    : ''}
+                  .
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMigrationBanner(null)}
+              aria-label="إخفاء"
+              className="text-[#A7F3D0] hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {syncConflicts.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F59E0B]/45 bg-[#F59E0B]/15 px-4 py-3 text-xs text-[#FDE68A]">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[#F59E0B]" />
+              <span>
+                يوجد {syncConflicts.length} تعارض مزامنة بين الأجهزة يتطلب قرارك قبل
+                الاعتماد.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConflictModalOpen(true)}
+              className="rounded-lg bg-[#F59E0B] px-3 py-1 font-bold text-[#070B14]"
+            >
+              مراجعة وحل التعارضات
+            </button>
+          </div>
+        )}
+
+        {/* Compact Executive Overview Strip */}
         <section
           aria-label="ملخص القاعة والبحث السريع"
           className="luxury-glass rounded-2xl p-3.5 sm:p-4"
         >
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            {/* Hall Monogram + Compact Single-Line Meta + Edit Icon */}
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 <img
@@ -517,12 +842,11 @@ export default function App() {
                     <span className="truncate text-xs font-bold text-[#F3E5AB] sm:text-sm">
                       {activeHallName}
                     </span>
-                    {licenseState.mode === 'full' &&
-                      licenseState.licensedHallName && (
-                        <span className="rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/12 px-2 py-0.5 text-[10px] font-semibold text-[#E5C158]">
-                          اسم القاعة المرخّصة
-                        </span>
-                      )}
+                    {licenseState.mode === 'full' && licenseState.licensedHallName && (
+                      <span className="rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/12 px-2 py-0.5 text-[10px] font-semibold text-[#E5C158]">
+                        اسم القاعة المرخّصة
+                      </span>
+                    )}
                   </div>
                   <p className="mt-0.5 truncate text-[11px] font-medium text-[#CBD5E1] sm:text-xs">
                     {todayFormatted}
@@ -567,7 +891,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* Quick Search Bar */}
             <div className="relative w-full lg:w-72">
               <Search
                 className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
@@ -587,7 +910,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Instant Filter Chips */}
           <div className="mt-3 flex items-center gap-1.5 overflow-x-auto border-t border-white/[0.07] pt-3">
             {quickFilterChips.map((chip) => {
               const isActive = activeView === 'bookings' && filter === chip.id;
@@ -612,7 +934,6 @@ export default function App() {
           </div>
         </section>
 
-        {/* Modern 2x2 KPI Cards */}
         <StatsBar
           bookings={bookings}
           currency={activeSettings.currency}
@@ -630,19 +951,19 @@ export default function App() {
           }}
         />
 
-        {/* Prominent Urgent Alerts Banner (Today / Tomorrow / Next 3 Days) */}
         {activeView === 'bookings' && (
           <UpcomingAlertsBanner
             bookings={bookings}
             settings={activeSettings}
-            onUpdateSettings={handleSaveSettings}
+            onUpdateSettings={(next) => {
+              void handleSaveSettings(next);
+            }}
             onAddPayment={(b) => setPaymentBookingId(b.id)}
             onPrintReceipt={(b) => setReceiptBookingId(b.id)}
             onOpenAlertsDrawer={handleOpenAlertsDrawer}
           />
         )}
 
-        {/* Active View Content */}
         {activeView === 'bookings' && (
           <BookingsView
             bookings={bookings}
@@ -655,7 +976,9 @@ export default function App() {
             }}
             onNewBooking={() => handleOpenNewBooking()}
             onEditBooking={handleOpenEditBooking}
-            onDeleteBooking={handleDeleteBooking}
+            onDeleteBooking={(id) => {
+              void handleDeleteBooking(id);
+            }}
             onAddPayment={(b) => setPaymentBookingId(b.id)}
             onPrintReceipt={(b) => setReceiptBookingId(b.id)}
           />
@@ -680,29 +1003,45 @@ export default function App() {
 
         {activeView === 'settings' && (
           <SettingsView
+            hallId={hallId}
+            deviceId={deviceId}
+            halls={halls}
             settings={activeSettings}
             bookings={bookings}
             licenseState={licenseState}
             trialRemainingMs={trialRemainingMs}
+            pinEnabled={pinEnabled}
+            auditLogs={auditLogs}
+            syncState={syncState}
+            pendingOutboxCount={pendingOutboxCount}
+            syncConflicts={syncConflicts}
             onSaveSettings={handleSaveSettings}
-            onImportBackup={handleImportBackup}
+            onRestoreBackup={handleRestoreBackup}
             onClearSampleData={handleClearSampleData}
             onClearAllData={handleClearAllData}
             onLoadSampleData={handleLoadSampleData}
             onUpdateLicense={handleActivate}
             onLockApp={handleLockApp}
+            onSetPin={handleSetPin}
+            onDisablePin={handleDisablePin}
+            onSwitchHall={handleSwitchHall}
+            onCreateHall={handleCreateHall}
+            onToggleSync={handleToggleSync}
+            onTriggerSync={handleTriggerSync}
+            onOpenConflictsModal={() => setConflictModalOpen(true)}
           />
         )}
 
-        {/* Quiet Sample Data Helper Footer */}
         {sampleCount > 0 && activeView !== 'settings' && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-4 text-xs text-[#94A3B8]">
             <span>
-              يتم عرض {sampleCount} حجوزات تجريبية لتجربة النظام. جميع التغييرات تحفظ تلقائياً على جهازك.
+              يتم عرض {sampleCount} حجوزات تجريبية للمعاينة. يمكنك مسحها في أي وقت.
             </span>
             <button
               type="button"
-              onClick={handleClearSampleData}
+              onClick={() => {
+                void handleClearSampleData();
+              }}
               className="font-semibold text-[#E5C158] underline underline-offset-4 hover:text-[#F3E5AB]"
             >
               مسح البيانات التجريبية (البدء من الصفر)
@@ -711,13 +1050,14 @@ export default function App() {
         )}
       </main>
 
-      {/* Modals & Drawers */}
       <AlertsDrawer
         isOpen={alertsDrawerOpen}
         bookings={bookings}
         settings={activeSettings}
         onClose={() => setAlertsDrawerOpen(false)}
-        onUpdateSettings={handleSaveSettings}
+        onUpdateSettings={(next) => {
+          void handleSaveSettings(next);
+        }}
         onAddPayment={(b) => setPaymentBookingId(b.id)}
         onPrintReceipt={(b) => setReceiptBookingId(b.id)}
       />
@@ -740,6 +1080,7 @@ export default function App() {
         settings={activeSettings}
         onClose={() => setPaymentBookingId(null)}
         onRecordPayment={handleRecordPayment}
+        onReversePayment={handleReversePayment}
       />
 
       <ReceiptPrintModal
@@ -747,6 +1088,15 @@ export default function App() {
         settings={activeSettings}
         onClose={() => setReceiptBookingId(null)}
       />
+
+      {conflictModalOpen && (
+        <SyncConflictModal
+          conflicts={syncConflicts}
+          currency={activeSettings.currency}
+          onResolve={handleResolveConflict}
+          onClose={() => setConflictModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

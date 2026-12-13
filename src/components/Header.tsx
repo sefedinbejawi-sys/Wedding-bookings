@@ -3,12 +3,15 @@ import {
   Bell,
   CalendarCheck,
   CalendarDays,
+  Lock,
   Plus,
   Settings,
 } from 'lucide-react';
 import { ActiveView } from '../types/booking';
 import { formatTrialCountdown, LicenseMode } from '../utils/license';
 import appLogoUrl from '../assets/images/app_icon_logo_1796975351178.jpg';
+import { OfflineIndicator } from './OfflineIndicator';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   hallName: string;
@@ -19,6 +22,8 @@ interface HeaderProps {
   alertsCount: number;
   licenseMode: LicenseMode;
   trialRemainingMs?: number | null;
+  pinEnabled?: boolean;
+  onTriggerPinLock?: () => void;
 }
 
 export function Header({
@@ -30,6 +35,8 @@ export function Header({
   alertsCount,
   licenseMode,
   trialRemainingMs,
+  pinEnabled,
+  onTriggerPinLock,
 }: HeaderProps) {
   const navItems: {
     id: ActiveView;
@@ -48,7 +55,7 @@ export function Header({
   return (
     <header className="no-print sticky top-0 z-30 border-b border-[#D4AF37]/20 bg-[#070B14]/92 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xl">
       {/* Row 1: Strict Non-Overlapping Mobile-First Flex Bar */}
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-[10px] px-3.5 py-3 sm:px-6 lg:gap-6 lg:px-8">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-[10px] px-3.5 py-3 sm:px-6 lg:gap-4 lg:px-8">
         {/* Zone 1: Brand App Logo + Truncating Hall Wordmark */}
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <button
@@ -115,8 +122,23 @@ export function Header({
           })}
         </nav>
 
-        {/* Zone 3: Bell & Primary Action (shrink-0, never overlaps title) */}
-        <div className="flex shrink-0 items-center gap-2">
+        {/* Zone 3: Offline Status, PWA Install, Bell, PIN Lock & Primary Action */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <OfflineIndicator />
+          <PWAInstallButton />
+
+          {pinEnabled && onTriggerPinLock && (
+            <button
+              type="button"
+              onClick={onTriggerPinLock}
+              aria-label="قفل الشاشة برمز PIN"
+              title="قفل الشاشة برمز PIN"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-[#131C31]/85 text-[#CBD5E1] transition-colors hover:border-[#D4AF37]/45 hover:text-[#F3E5AB]"
+            >
+              <Lock className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenAlertsDrawer}

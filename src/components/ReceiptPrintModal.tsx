@@ -36,7 +36,7 @@ export function ReceiptPrintModal({
         {/* Top Modal Controls (hidden on print) */}
         <div className="no-print flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
           <h2 id="receipt-modal-title" className="text-sm font-bold text-[#F8FAFC]">
-            معاينة وصل الحجز ({booking.receiptNumber})
+            معاينة وصل وعقد الحجز ({booking.receiptNumber})
           </h2>
           <div className="flex items-center gap-2">
             <button
@@ -45,7 +45,7 @@ export function ReceiptPrintModal({
               className="inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-[#D4AF37] px-4 py-1.5 text-xs font-semibold text-[#080B11] hover:bg-[#E5C158]"
             >
               <Printer className="h-4 w-4" aria-hidden="true" />
-              <span>طباعة الوصل</span>
+              <span>طباعة / حفظ PDF</span>
             </button>
             <button
               type="button"
@@ -82,7 +82,7 @@ export function ReceiptPrintModal({
             </div>
 
             <div className="text-right sm:text-left">
-              <p className="text-lg font-bold text-amber-700">وصل حجز قاعة</p>
+              <p className="text-lg font-bold text-amber-700">عقد حجز ووصل مالي</p>
               <p className="mt-1 font-mono text-xs text-slate-700 tabular-nums">
                 رقم الوصل: {booking.receiptNumber}
               </p>
@@ -185,23 +185,38 @@ export function ReceiptPrintModal({
             {booking.payments && booking.payments.length > 0 && (
               <div className="mt-4">
                 <p className="mb-1.5 text-xs font-semibold text-slate-600">
-                  تفصيل الدفعات المستلمة:
+                  تفصيل الحركات والدفعات المستلمة:
                 </p>
                 <div className="divide-y divide-slate-200 border border-slate-200 text-xs">
-                  {booking.payments.map((p) => (
-                    <div key={p.id} className="flex items-center justify-between px-3 py-1.5">
-                      <span className="text-slate-700">
-                        {p.note || 'دفعة مالية'} ({formatShortNumericDate(p.date)})
-                      </span>
-                      <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                        {formatCurrency(p.amount, settings.currency)}
-                      </span>
-                    </div>
-                  ))}
+                  {booking.payments.map((p) => {
+                    const isRev = p.kind === 'reversal' || p.amount < 0;
+                    return (
+                      <div key={p.id} className="flex items-center justify-between px-3 py-1.5">
+                        <span className={isRev ? 'text-rose-700' : 'text-slate-700'}>
+                          {p.note || 'دفعة مالية'} ({formatShortNumericDate(p.date)})
+                        </span>
+                        <span
+                          className={`font-mono font-semibold tabular-nums ${
+                            isRev ? 'text-rose-700' : 'text-slate-900'
+                          }`}
+                        >
+                          {isRev ? '-' : ''}
+                          {formatCurrency(Math.abs(p.amount), settings.currency)}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
           </div>
+
+          {settings.contractTerms && (
+            <div className="mt-5 rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+              <p className="mb-1 font-bold text-slate-800">شروط الحجز:</p>
+              <p className="whitespace-pre-line">{settings.contractTerms}</p>
+            </div>
+          )}
 
           {/* Signatures */}
           <div className="mt-10 grid grid-cols-2 gap-8 border-t border-slate-200 pt-6 text-center text-xs font-semibold text-slate-600">

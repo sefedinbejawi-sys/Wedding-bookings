@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Award, Clock, Lock, ShieldCheck, Sparkles } from 'lucide-react';
 import {
+  isV2LicenseFormat,
+  verifyV2LicenseToken,
+} from '../services/licenseV2Service';
+import {
   formatTrialCountdown,
   getTrialStatus,
   LicenseState,
@@ -24,6 +28,11 @@ export function ActivationGate({
   const [keyInput, setKeyInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [trialStatus, setTrialStatus] = useState(() => getTrialStatus());
+  const [v2Preview, setV2Preview] = useState<{
+    valid: boolean;
+    hallName?: string;
+  } | null>(null);
+  const [isVerifying, setIsVerifying] = useState(false);
 
   useEffect(() => {
     const sync = () => setTrialStatus(getTrialStatus());
@@ -35,14 +44,70 @@ export function ActivationGate({
 
   const isTrialExpired = Boolean(trialExpiredNotice || trialStatus.expired);
 
-  const liveValidation = useMemo(() => {
-    if (!keyInput.trim()) return null;
-    return validateLicenseKey(keyInput);
+  const legacyPreview = useMemo(() => {
+    const trimmed = keyInput.trim();
+    if (!trimmed || isV2LicenseFormat(trimmed)) return null;
+    return validateLicenseKey(trimmed);
   }, [keyInput]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    const trimmed = keyInput.trim();
+    if (!trimmed || !isV2LicenseFormat(trimmed)) {
+      setV2Preview(null);
+      return;
+    }
+    let cancelled = false;
+    void verifyV2LicenseToken(trimmed).then((res) => {
+      if (!cancelled) {
+        setV2Preview(
+          res.valid && res.payload
+            ? { valid: true, hallName: res.payload.hallName }
+            : { valid: false }
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [keyInput]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = validateLicenseKey(keyInput);
+    const trimmed = keyInput.trim();
+    if (!trimmed) {
+      setErrorMsg('يرجى إدخال رمز التفعيل.');
+      return;
+    }
+
+    if (isV2LicenseFormat(trimmed)) {
+      setIsVerifying(true);
+      try {
+        const v2Res = await verifyV2LicenseToken(trimmed);
+        if (!v2Res.valid || !v2Res.payload) {
+          setErrorMsg(v2Res.reason || 'رمز ترخيص V2 غير صالح.');
+          return;
+        }
+        setErrorMsg('');
+        onActivate({
+          activated: true,
+          format: 'v2',
+          mode: 'full',
+          key: trimmed,
+          activatedAt: new Date().toISOString(),
+          licensedHallName: v2Res.payload.hallName,
+          licensedHallId: v2Res.payload.hallId,
+          licenseId: v2Res.payload.licenseId,
+          plan: v2Res.payload.plan,
+          allowedDevices: v2Res.payload.allowedDevices,
+          expiresAt: v2Res.payload.expiresAt ?? null,
+        });
+      } finally {
+        setIsVerifying(false);
+      }
+      return;
+    }
+
+    const res = validateLicenseKey(trimmed);
     if (!res.valid || !res.mode || !res.normalizedKey) {
       setErrorMsg(res.reason || 'رمز التفعيل غير صالح.');
       if (res.trialExpired) {
@@ -54,6 +119,7 @@ export function ActivationGate({
     setErrorMsg('');
     onActivate({
       activated: true,
+      format: 'legacy',
       mode: res.mode,
       key: res.normalizedKey,
       activatedAt: new Date().toISOString(),
@@ -67,10 +133,12 @@ export function ActivationGate({
     setErrorMsg('');
   };
 
-  const displayHallName =
-    liveValidation?.valid && liveValidation.licensedHallName
-      ? liveValidation.licensedHallName
-      : hallName;
+  const previewHallName =
+    (v2Preview?.valid && v2Preview.hallName) ||
+    (legacyPreview?.valid && legacyPreview.licensedHallName) ||
+    null;
+
+  const displayHallName = previewHallName || hallName;
 
   return (
     <div className="relative flex min-h-screen items-center justify-center px-4 pt-[calc(2rem+env(safe-area-inset-top,0px))] pb-[calc(2rem+env(safe-area-inset-bottom,0px))] text-[#F4F5F7]">
@@ -91,12 +159,12 @@ export function ActivationGate({
           <h1 className="mt-1 text-xl font-bold text-[#F8FAFC] sm:text-2xl">
             {isTrialExpired
               ? 'انتهت الفترة التجريبية للبرنامج'
-              : 'تفعيل نظام إدارة الحجوزات'}
+              : 'QAAATI PRO 2.0 — قاعتي برو'}
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">
             {isTrialExpired
               ? 'تم إيقاف الوصول مؤقتاً بعد انقضاء 30 دقيقة. جميع حجوزاتك محفوظة بأمان، أدخل رمز التفعيل الكامل لفتح البرنامج.'
-              : 'أدخل رمز التفعيل الخاص بقاعتك لفتح لوحة التحكم الكاملة، أو استخدم الكود التجريبي لمدة 30 دقيقة لمعاينة النظام.'}
+              : 'أدخل رمز التفعيل الخاص بقاعتك (الإصدار القياسي أو التوقيع الآمن V2) أو استخدم الكود التجريبي لمدة 30 دقيقة.'}
           </p>
         </div>
 
@@ -128,7 +196,7 @@ export function ActivationGate({
               htmlFor="licenseKeyInput"
               className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]"
             >
-              رمز التفعيل
+              رمز التفعيل أو شهادة الترخيص
             </label>
             <input
               id="licenseKeyInput"
@@ -152,22 +220,29 @@ export function ActivationGate({
             />
           </div>
 
-          {liveValidation?.valid && liveValidation.licensedHallName && (
+          {previewHallName && (
             <div
               role="status"
               className="flex items-center justify-center gap-2 rounded-xl border border-[#D4AF37]/50 bg-gradient-to-l from-[#D4AF37]/20 via-[#D4AF37]/10 to-[#F3E5AB]/15 px-3.5 py-2.5 text-xs font-bold text-[#F3E5AB] shadow-sm"
             >
               <Award className="h-4 w-4 shrink-0 text-[#E5C158]" aria-hidden="true" />
-              <span>اسم القاعة المرخّصة: {liveValidation.licensedHallName}</span>
+              <span>اسم القاعة المرخّصة: {previewHallName}</span>
             </div>
           )}
 
           <button
             type="submit"
-            className="luxury-gold-btn flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold shadow-lg"
+            disabled={isVerifying}
+            className="luxury-gold-btn flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold shadow-lg disabled:opacity-60"
           >
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            <span>{isTrialExpired ? 'تفعيل النسخة الكاملة' : 'تفعيل وفتح النظام'}</span>
+            <span>
+              {isVerifying
+                ? 'جاري التحقق...'
+                : isTrialExpired
+                ? 'تفعيل النسخة الكاملة'
+                : 'تفعيل وفتح النظام'}
+            </span>
           </button>
         </form>
 

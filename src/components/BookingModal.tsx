@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
+import { bookingInputSchema } from '../schemas/domainSchemas';
+import { findBookingConflicts } from '../services/bookingService';
+import { fromMinorUnits, toMinorUnits } from '../services/financeService';
 import { Booking, BookingPeriod, HallSettings } from '../types/booking';
 import {
-  checkBookingConflict,
   formatCurrency,
   getPeriodLabel,
   getTodayString,
@@ -18,7 +20,7 @@ interface BookingModalProps {
   onSave: (
     data: Omit<Booking, 'id' | 'receiptNumber' | 'createdAt' | 'payments'>,
     editingId?: string
-  ) => void;
+  ) => Promise<void> | void;
 }
 
 export function BookingModal({
@@ -39,10 +41,12 @@ export function BookingModal({
   const [paidAmount, setPaidAmount] = useState('');
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg('');
+    setIsSubmitting(false);
     if (editingBooking) {
       setCustomerName(editingBooking.customerName);
       setPhone(editingBooking.phone);
@@ -68,51 +72,56 @@ export function BookingModal({
 
   const numericTotal = Math.max(0, Number(totalAmount) || 0);
   const numericPaid = Math.max(0, Number(paidAmount) || 0);
-  const remaining = Math.max(0, numericTotal - numericPaid);
+  const remaining = fromMinorUnits(
+    Math.max(0, toMinorUnits(numericTotal) - toMinorUnits(numericPaid))
+  );
 
-  const conflicts = checkBookingConflict(
+  const conflicts = findBookingConflicts(
     existingBookings,
     date,
     period,
     editingBooking?.id
   );
+  const hasConflict = conflicts.length > 0;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerName.trim()) {
-      setErrorMsg('يرجى إدخال اسم ولقب الزبون.');
-      return;
-    }
-    if (!phone.trim()) {
-      setErrorMsg('يرجى إدخال رقم هاتف الزبون.');
-      return;
-    }
-    if (!date) {
-      setErrorMsg('يرجى تحديد تاريخ الحجز.');
-      return;
-    }
-    if (numericTotal <= 0) {
-      setErrorMsg('يرجى إدخال المبلغ الكامل للحجز.');
-      return;
-    }
-    if (numericPaid > numericTotal) {
-      setErrorMsg('لا يمكن أن يتجاوز المبلغ المدفوع قيمة المبلغ الكامل.');
+    if (isSubmitting) return;
+
+    if (hasConflict) {
+      setErrorMsg(
+        `ممنوع الحفظ: يوجد تعارض في الموعد بتاريخ ${date}. يرجى اختيار فترة غير متعارضة أو تاريخ آخر.`
+      );
       return;
     }
 
-    onSave(
-      {
-        customerName: customerName.trim(),
-        phone: phone.trim(),
-        date,
-        period,
-        guestsCount: Math.max(1, Number(guestsCount) || 1),
-        totalAmount: numericTotal,
-        paidAmount: numericPaid,
-        notes: notes.trim(),
-      },
-      editingBooking?.id
-    );
+    const parsed = bookingInputSchema.safeParse({
+      customerName: customerName.trim(),
+      phone: phone.trim(),
+      date,
+      period,
+      guestsCount: Math.max(1, Math.round(Number(guestsCount) || 0)),
+      totalAmount: numericTotal,
+      paidAmount: numericPaid,
+      notes: notes.trim(),
+    });
+
+    if (!parsed.success) {
+      setErrorMsg(parsed.error.issues[0]?.message || 'يرجى التحقق من صحة البيانات.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setErrorMsg('');
+    try {
+      await onSave(parsed.data, editingBooking?.id);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'تعذر حفظ الحجز. يرجى المحاولة مرة أخرى.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -138,23 +147,23 @@ export function BookingModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5 p-5">
-          {/* Conflict Detection Warning */}
-          {conflicts.length > 0 && (
+          {/* Hard Conflict Prevention Alert */}
+          {hasConflict && (
             <div
               role="alert"
-              className="flex items-start gap-3 rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 p-3.5 text-sm text-[#FCA5A5]"
+              className="flex items-start gap-3 rounded-lg border border-[#EF4444]/50 bg-[#EF4444]/15 p-3.5 text-sm text-[#FCA5A5]"
             >
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#EF4444]" aria-hidden="true" />
               <div className="space-y-1">
                 <p className="font-bold text-[#F8FAFC]">
-                  تنبيه: يوجد تعارض في الموعد المحدد!
+                  تعارض مؤكد في الموعد — الحفظ معطل لمنع الحجز المزدوج!
                 </p>
                 <p className="text-xs leading-relaxed">
                   التاريخ ({date}) محجوز مسبقاً لـ{' '}
                   {conflicts
                     .map((c) => `${c.customerName} (${getPeriodLabel(c.period)})`)
                     .join(' و ')}.
-                  {' '}يرجى اختيار تاريخ آخر أو فترة غير متعارضة قبل التأكيد.
+                  {' '}يرجى اختيار تاريخ آخر أو فترة متاحة.
                 </p>
               </div>
             </div>
@@ -278,7 +287,8 @@ export function BookingModal({
                 <input
                   id="totalAmount"
                   type="number"
-                  min="0"
+                  min="1"
+                  step="any"
                   required
                   value={totalAmount}
                   onChange={(e) => setTotalAmount(e.target.value)}
@@ -298,6 +308,7 @@ export function BookingModal({
                   id="paidAmount"
                   type="number"
                   min="0"
+                  step="any"
                   value={paidAmount}
                   onChange={(e) => setPaidAmount(e.target.value)}
                   disabled={Boolean(editingBooking)}
@@ -350,7 +361,7 @@ export function BookingModal({
 
             {editingBooking && (
               <p className="text-[11px] text-[#64748B]">
-                لتسجيل دفعة إضافية على هذا الحجز، استخدم زر «+ إضافة دفعة» من جدول الحجوزات.
+                لتسجيل دفعة جديدة أو تسوية قيد مالي، استخدم نافذة الدفعات من سجل الحجوزات.
               </p>
             )}
           </div>
@@ -383,9 +394,14 @@ export function BookingModal({
             </button>
             <button
               type="submit"
-              className="min-h-[42px] rounded-lg bg-[#D4AF37] px-6 py-2 text-sm font-semibold text-[#06080D] hover:bg-[#E5C158]"
+              disabled={hasConflict || isSubmitting}
+              className="min-h-[42px] rounded-lg bg-[#D4AF37] px-6 py-2 text-sm font-semibold text-[#06080D] hover:bg-[#E5C158] disabled:cursor-not-allowed disabled:opacity-45"
             >
-              {editingBooking ? 'حفظ التعديلات' : 'تأكيد وحفظ الحجز'}
+              {isSubmitting
+                ? 'جاري الحفظ...'
+                : editingBooking
+                ? 'حفظ التعديلات'
+                : 'تأكيد وحفظ الحجز'}
             </button>
           </div>
         </form>

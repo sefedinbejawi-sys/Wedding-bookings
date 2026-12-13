@@ -1,4 +1,6 @@
 import { Booking, BookingPeriod, HallSettings } from '../types/booking';
+import { findBookingConflicts } from '../services/bookingService';
+import { getExactRemainingAmount } from '../services/financeService';
 
 export function getTodayString(): string {
   return formatDateInput(new Date());
@@ -111,9 +113,7 @@ export function formatNumber(num: number): string {
 export function getRemainingAmount(
   booking: Pick<Booking, 'totalAmount' | 'paidAmount'>
 ): number {
-  const total = Number.isFinite(booking.totalAmount) ? booking.totalAmount : 0;
-  const paid = Number.isFinite(booking.paidAmount) ? booking.paidAmount : 0;
-  return Math.max(0, total - paid);
+  return getExactRemainingAmount(booking);
 }
 
 export function sanitizePhoneForLink(phone: string): string {
@@ -138,12 +138,7 @@ export function checkBookingConflict(
   excludeId?: string
 ): Booking[] {
   if (!date) return [];
-  return bookings.filter((b) => {
-    if (excludeId && b.id === excludeId) return false;
-    if (b.date !== date) return false;
-    if (period === 'full_day' || b.period === 'full_day') return true;
-    return b.period === period;
-  });
+  return findBookingConflicts(bookings, date, period, excludeId);
 }
 
 export function buildCustomerWhatsAppMessage(

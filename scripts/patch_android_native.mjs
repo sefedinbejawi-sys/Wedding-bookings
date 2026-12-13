@@ -124,10 +124,13 @@ function patchAppBuildGradle() {
       /([ \t]*)buildTypes\s*\{/,
       `$1signingConfigs {
 $1    release {
-$1        storeFile file('release.keystore')
-$1        storePassword 'HallManager2026'
-$1        keyAlias 'hallmanager'
-$1        keyPassword 'HallManager2026'
+$1        def ksPath = System.getenv("ANDROID_KEYSTORE_PATH") ?: "release.keystore"
+$1        if (file(ksPath).exists() && System.getenv("ANDROID_KEYSTORE_PASSWORD")) {
+$1            storeFile file(ksPath)
+$1            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+$1            keyAlias System.getenv("ANDROID_KEY_ALIAS")
+$1            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+$1        }
 $1    }
 $1}
 $1buildTypes {`
@@ -139,7 +142,9 @@ $1buildTypes {`
       /([ \t]*)minifyEnabled\s+true/,
       `$1minifyEnabled true
 $1shrinkResources true
-$1signingConfig signingConfigs.release`
+$1if (signingConfigs.release.storeFile != null) {
+$1    signingConfig signingConfigs.release
+$1}`
     );
   }
 
@@ -150,4 +155,4 @@ patchAndroidManifest();
 patchMainActivity();
 patchStylesXml();
 patchAppBuildGradle();
-console.log('Patched Android manifest, MainActivity safe-area insets, styles, and release build config successfully.');
+console.log('Patched Android manifest, MainActivity safe-area insets, styles, and env-based signing config successfully.');

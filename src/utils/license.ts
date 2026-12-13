@@ -1,11 +1,18 @@
 export type LicenseMode = 'trial' | 'full';
+export type LicenseFormat = 'legacy' | 'v2';
 
 export interface LicenseState {
   activated: boolean;
   mode: LicenseMode;
+  format?: LicenseFormat;
   key: string;
   activatedAt: string;
   licensedHallName?: string;
+  licensedHallId?: string;
+  licenseId?: string;
+  plan?: string;
+  allowedDevices?: number;
+  expiresAt?: string | null;
   trialExpiresAt?: number;
 }
 
@@ -236,6 +243,19 @@ export function loadLicenseState(): LicenseState | null {
     const parsed = JSON.parse(raw) as LicenseState;
     if (!parsed?.activated || !parsed.key) return null;
 
+    if (parsed.format === 'v2') {
+      if (parsed.expiresAt && Date.parse(parsed.expiresAt) <= Date.now()) {
+        clearLicenseState();
+        return null;
+      }
+      return {
+        ...parsed,
+        activated: true,
+        format: 'v2',
+        mode: 'full',
+      };
+    }
+
     if (normalizeLicenseKey(parsed.key) === TRIAL_LICENSE_KEY) {
       if (!readTrialWindow()) {
         const parsedTime = Date.parse(parsed.activatedAt || '');
@@ -250,6 +270,7 @@ export function loadLicenseState(): LicenseState | null {
       }
       return {
         activated: true,
+        format: 'legacy',
         mode: 'trial',
         key: TRIAL_LICENSE_KEY,
         activatedAt: parsed.activatedAt || new Date().toISOString(),
@@ -261,6 +282,7 @@ export function loadLicenseState(): LicenseState | null {
     if (!check.valid || !check.mode || !check.normalizedKey) return null;
     return {
       activated: true,
+      format: 'legacy',
       mode: check.mode,
       key: check.normalizedKey,
       activatedAt: parsed.activatedAt || new Date().toISOString(),
@@ -281,6 +303,7 @@ export function saveLicenseState(state: LicenseState): void {
       );
       toSave = {
         ...state,
+        format: 'legacy',
         trialExpiresAt: win.expiresAt,
       };
     }
