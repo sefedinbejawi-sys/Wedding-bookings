@@ -981,6 +981,7 @@ export default function App() {
             }}
             onAddPayment={(b) => setPaymentBookingId(b.id)}
             onPrintReceipt={(b) => setReceiptBookingId(b.id)}
+            onLoadSampleData={() => void handleLoadSampleData()}
           />
         )}
 

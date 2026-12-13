@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { Printer, X } from 'lucide-react';
 import { Booking, HallSettings } from '../types/booking';
 import {
@@ -25,14 +26,19 @@ export function ReceiptPrintModal({
 
   const remaining = getRemainingAmount(booking);
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="receipt-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm print:static print:block print:bg-white print:p-0"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/85 p-3 sm:p-5 backdrop-blur-md pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] print:static print:block print:bg-white print:p-0"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-white/[0.12] bg-[#0E131D] shadow-2xl print-only-sheet">
+      <div className="my-auto max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#0E131D] shadow-2xl print-only-sheet">
         {/* Top Modal Controls (hidden on print) */}
         <div className="no-print flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
           <h2 id="receipt-modal-title" className="text-sm font-bold text-[#F8FAFC]">
@@ -231,6 +237,7 @@ export function ReceiptPrintModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

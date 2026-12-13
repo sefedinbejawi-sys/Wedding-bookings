@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Check, Cloud, Laptop, X } from 'lucide-react';
 import { Booking, SyncConflictRecord } from '../types/booking';
 import { formatCurrency, formatShortNumericDate, getPeriodLabel } from '../utils/formatters';
@@ -17,14 +18,19 @@ export function SyncConflictModal({
 }: SyncConflictModalProps) {
   if (conflicts.length === 0) return null;
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="sync-conflict-title"
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-3 sm:p-5 backdrop-blur-md pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="luxury-glass max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-5 shadow-2xl">
+      <div className="luxury-glass my-auto max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-5 shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-[#F59E0B]" aria-hidden="true" />
@@ -112,6 +118,7 @@ export function SyncConflictModal({
           })}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

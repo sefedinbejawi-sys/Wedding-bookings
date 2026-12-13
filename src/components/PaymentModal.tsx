@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, RotateCcw, Wallet, X } from 'lucide-react';
 import {
   getExactRemainingAmount,
@@ -112,14 +113,19 @@ export function PaymentModal({
     }
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="payment-modal-title"
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-3 sm:p-5 backdrop-blur-md pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="luxury-glass max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl shadow-2xl">
+      <div className="luxury-glass my-auto max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
           <div className="flex items-center gap-2">
             <Wallet className="h-5 w-5 text-[#E5C158]" aria-hidden="true" />
@@ -333,6 +339,7 @@ export function PaymentModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

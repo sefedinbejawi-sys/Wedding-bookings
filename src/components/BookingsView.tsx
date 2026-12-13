@@ -38,6 +38,7 @@ interface BookingsViewProps {
   onDeleteBooking: (id: string) => void;
   onAddPayment: (booking: Booking) => void;
   onPrintReceipt: (booking: Booking) => void;
+  onLoadSampleData?: () => void;
 }
 
 type SortOption = 'date_asc' | 'date_desc' | 'remaining_desc';
@@ -53,6 +54,7 @@ export function BookingsView({
   onDeleteBooking,
   onAddPayment,
   onPrintReceipt,
+  onLoadSampleData,
 }: BookingsViewProps) {
   const [sortBy, setSortBy] = useState<SortOption>('date_asc');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -144,6 +146,15 @@ export function BookingsView({
             >
               + إضافة حجز جديد
             </button>
+            {bookings.length === 0 && onLoadSampleData && (
+              <button
+                type="button"
+                onClick={onLoadSampleData}
+                className="min-h-[40px] rounded-xl border border-[#D4AF37]/35 bg-[#D4AF37]/10 px-4 py-2 text-xs font-semibold text-[#F3E5AB] transition-colors hover:bg-[#D4AF37]/20"
+              >
+                تحميل بيانات تجريبية للمعاينة
+              </button>
+            )}
           </div>
         </div>
       ) : (

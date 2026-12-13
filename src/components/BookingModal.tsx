@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from 'lucide-react';
 import { bookingInputSchema } from '../schemas/domainSchemas';
 import { findBookingConflicts } from '../services/bookingService';
@@ -124,14 +125,19 @@ export function BookingModal({
     }
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="booking-modal-title"
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-3 sm:p-5 backdrop-blur-md pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="luxury-glass max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl shadow-2xl">
+      <div className="luxury-glass my-auto max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl shadow-2xl">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/[0.08] bg-[#0B1120]/95 px-5 py-4 backdrop-blur-md">
           <h2 id="booking-modal-title" className="text-base font-bold text-[#F8FAFC] sm:text-lg">
             {editingBooking ? 'تعديل بيانات الحجز' : 'تسجيل حجز جديد'}
@@ -406,6 +412,7 @@ export function BookingModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

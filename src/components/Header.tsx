@@ -53,24 +53,24 @@ export function Header({
     typeof trialRemainingMs === 'number' && trialRemainingMs <= 5 * 60 * 1000;
 
   return (
-    <header className="no-print sticky top-0 z-30 border-b border-[#D4AF37]/20 bg-[#070B14]/92 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xl">
+    <header className="no-print sticky top-0 z-30 border-b border-[#D4AF37]/20 bg-[#070B14]/92 pt-[max(0.35rem,env(safe-area-inset-top,0px))] backdrop-blur-xl">
       {/* Row 1: Strict Non-Overlapping Mobile-First Flex Bar */}
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-[10px] px-3.5 py-3 sm:px-6 lg:gap-4 lg:px-8">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3 lg:px-8">
         {/* Zone 1: Brand App Logo + Truncating Hall Wordmark */}
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <button
             type="button"
             onClick={() => onChangeView('bookings')}
             title={hallName}
-            className="flex min-w-0 max-w-full items-center gap-2.5 text-right transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37]"
+            className="flex min-w-0 max-w-full items-center gap-2 text-right transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37]"
           >
             <img
               src={appLogoUrl}
               alt="شعار التطبيق"
               referrerPolicy="no-referrer"
-              className="h-9 w-9 shrink-0 rounded-xl border border-[#D4AF37]/45 bg-[#070B14] object-cover shadow-sm sm:h-10 sm:w-10"
+              className="h-8 w-8 shrink-0 rounded-xl border border-[#D4AF37]/45 bg-[#070B14] object-cover shadow-sm sm:h-10 sm:w-10"
             />
-            <span className="luxury-gold-text min-w-0 truncate text-base font-bold tracking-tight sm:text-xl whitespace-nowrap">
+            <span className="luxury-gold-text min-w-0 max-w-[125px] xs:max-w-[170px] sm:max-w-none truncate text-sm font-bold tracking-tight sm:text-xl whitespace-nowrap">
               {hallName}
             </span>
           </button>
@@ -123,7 +123,7 @@ export function Header({
         </nav>
 
         {/* Zone 3: Offline Status, PWA Install, Bell, PIN Lock & Primary Action */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <OfflineIndicator />
           <PWAInstallButton />
 
@@ -133,9 +133,9 @@ export function Header({
               onClick={onTriggerPinLock}
               aria-label="قفل الشاشة برمز PIN"
               title="قفل الشاشة برمز PIN"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-[#131C31]/85 text-[#CBD5E1] transition-colors hover:border-[#D4AF37]/45 hover:text-[#F3E5AB]"
+              className="inline-flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-[#131C31]/85 text-[#CBD5E1] transition-colors hover:border-[#D4AF37]/45 hover:text-[#F3E5AB]"
             >
-              <Lock className="h-4 w-4" aria-hidden="true" />
+              <Lock className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
             </button>
           )}
 
@@ -144,9 +144,9 @@ export function Header({
             onClick={onOpenAlertsDrawer}
             aria-label={`التنبيهات (${alertsCount})`}
             title="مركز التنبيهات"
-            className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/25 bg-[#131C31]/85 text-[#E5C158] transition-colors hover:border-[#D4AF37]/55 hover:text-[#F3E5AB]"
+            className="relative inline-flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/25 bg-[#131C31]/85 text-[#E5C158] transition-colors hover:border-[#D4AF37]/55 hover:text-[#F3E5AB]"
           >
-            <Bell className="h-4 w-4" aria-hidden="true" />
+            <Bell className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
             {alertsCount > 0 && (
               <span className="absolute -top-1 -left-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EF4444] px-1 font-mono text-[10px] font-bold leading-none text-white tabular-nums ring-2 ring-[#070B14]">
                 {alertsCount}
@@ -157,9 +157,9 @@ export function Header({
           <button
             type="button"
             onClick={onNewBooking}
-            className="luxury-gold-btn inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3E5AB] sm:px-4 sm:text-sm whitespace-nowrap"
+            className="luxury-gold-btn inline-flex min-h-[34px] sm:min-h-[40px] shrink-0 items-center gap-1 sm:gap-1.5 rounded-xl px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs font-bold active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3E5AB] sm:text-sm whitespace-nowrap"
           >
-            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" aria-hidden="true" />
             <span>حجز جديد</span>
           </button>
         </div>
