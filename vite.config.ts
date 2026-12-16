@@ -27,8 +27,8 @@ export default defineConfig(() => {
           short_name: 'مواعيدي برو',
           description:
             'منصة احترافية شاملة لإدارة المواعيد والحجوزات، متابعة الدفعات، التقارير المالية، والعمل دون إنترنت.',
-          theme_color: '#070B14',
-          background_color: '#070B14',
+          theme_color: '#041511',
+          background_color: '#041511',
           display: 'standalone',
           orientation: 'any',
           lang: 'ar',

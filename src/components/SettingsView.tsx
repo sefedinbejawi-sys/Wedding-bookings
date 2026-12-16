@@ -10,6 +10,7 @@ import {
   History,
   KeyRound,
   Lock,
+  Palette,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -48,6 +49,13 @@ import {
   LicenseState,
   validateLicenseKey,
 } from '../utils/license';
+import {
+  applyBgTheme,
+  BACKGROUND_THEMES,
+  BgThemeId,
+  getStoredBgTheme,
+  THEME_CHANGE_EVENT,
+} from '../utils/theme';
 
 interface SettingsViewProps {
   hallId: string;
@@ -112,12 +120,24 @@ export function SettingsView({
   onOpenConflictsModal,
 }: SettingsViewProps) {
   const [form, setForm] = useState<HallSettings>(settings);
+  const [selectedBgTheme, setSelectedBgTheme] = useState<BgThemeId>(() =>
+    getStoredBgTheme()
+  );
   const [savedToast, setSavedToast] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
+
+  useEffect(() => {
+    const syncTheme = (e: Event) => {
+      const custom = e as CustomEvent<BgThemeId>;
+      setSelectedBgTheme(custom.detail || getStoredBgTheme());
+    };
+    window.addEventListener(THEME_CHANGE_EVENT, syncTheme);
+    return () => window.removeEventListener(THEME_CHANGE_EVENT, syncTheme);
+  }, []);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Encrypted backup & restore preview state
@@ -510,6 +530,45 @@ export function SettingsView({
               placeholder="مثال: يرجى الحضور قبل الموعد بـ 10 دقائق، أو الإشعار قبل 24 ساعة في حال التأجيل..."
               className="w-full rounded-lg border border-white/[0.12] bg-[#070B14]/80 p-3 text-xs text-[#F8FAFC] placeholder-[#475569] focus:border-[#D4AF37] focus:outline-none"
             />
+          </div>
+
+          <div className="border-t border-white/[0.08] pt-4">
+            <div className="mb-2.5 flex items-center gap-2">
+              <Palette className="h-4 w-4 text-[#E5C158]" aria-hidden="true" />
+              <span className="text-xs font-semibold text-[#CBD5E1]">
+                لون الخلفية والمظهر العام
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {BACKGROUND_THEMES.map((theme) => {
+                const active = selectedBgTheme === theme.id;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    onClick={() => applyBgTheme(theme.id)}
+                    className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-all ${
+                      active
+                        ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#F3E5AB]'
+                        : 'border-white/[0.1] bg-black/25 text-[#CBD5E1] hover:border-white/25 hover:text-white'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      <span
+                        className="h-4 w-4 shrink-0 rounded-full border border-[#D4AF37]/50"
+                        style={{
+                          background: `linear-gradient(135deg, ${theme.swatchPrimary}, ${theme.swatchSecondary})`,
+                        }}
+                      />
+                      <span className="truncate">{theme.label}</span>
+                    </span>
+                    {active && (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[#D4AF37]" aria-hidden="true" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="flex items-center justify-between border-t border-white/[0.08] pt-4">

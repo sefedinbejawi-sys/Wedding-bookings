@@ -6,14 +6,83 @@
 }
 
 @layer base {
+  :root,
+  :root[data-bg-theme='emerald'] {
+    --app-bg-solid: #041511;
+    --app-bg-gradient: linear-gradient(155deg, #041511 0%, #08241c 48%, #0e3127 100%);
+    --app-header-bg: rgba(4, 21, 17, 0.92);
+    --app-surface-glass: rgba(11, 35, 29, 0.78);
+    --app-surface-border: rgba(212, 175, 55, 0.22);
+    --app-accent-glow: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(212, 175, 55, 0.1), transparent 72%);
+    --app-scroll-track: #041511;
+    --app-scroll-thumb: #1a473a;
+  }
+
+  :root[data-bg-theme='obsidian'] {
+    --app-bg-solid: #0a0a0d;
+    --app-bg-gradient: linear-gradient(155deg, #0a0a0d 0%, #131318 48%, #1b1b22 100%);
+    --app-header-bg: rgba(10, 10, 13, 0.92);
+    --app-surface-glass: rgba(24, 24, 30, 0.8);
+    --app-surface-border: rgba(212, 175, 55, 0.22);
+    --app-accent-glow: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(212, 175, 55, 0.09), transparent 72%);
+    --app-scroll-track: #0a0a0d;
+    --app-scroll-thumb: #2c2c38;
+  }
+
+  :root[data-bg-theme='petrol'] {
+    --app-bg-solid: #05131a;
+    --app-bg-gradient: linear-gradient(155deg, #05131a 0%, #09222c 48%, #0f2f3b 100%);
+    --app-header-bg: rgba(5, 19, 26, 0.92);
+    --app-surface-glass: rgba(12, 36, 46, 0.78);
+    --app-surface-border: rgba(212, 175, 55, 0.22);
+    --app-accent-glow: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(56, 189, 248, 0.09), transparent 72%);
+    --app-scroll-track: #05131a;
+    --app-scroll-thumb: #1a4554;
+  }
+
+  :root[data-bg-theme='burgundy'] {
+    --app-bg-solid: #14070d;
+    --app-bg-gradient: linear-gradient(155deg, #14070d 0%, #210b15 48%, #2c101d 100%);
+    --app-header-bg: rgba(20, 7, 13, 0.92);
+    --app-surface-glass: rgba(38, 15, 26, 0.78);
+    --app-surface-border: rgba(212, 175, 55, 0.24);
+    --app-accent-glow: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(212, 175, 55, 0.1), transparent 72%);
+    --app-scroll-track: #14070d;
+    --app-scroll-thumb: #4b1d32;
+  }
+
+  :root[data-bg-theme='indigo'] {
+    --app-bg-solid: #0d091a;
+    --app-bg-gradient: linear-gradient(155deg, #0d091a 0%, #16102a 48%, #20173a 100%);
+    --app-header-bg: rgba(13, 9, 26, 0.92);
+    --app-surface-glass: rgba(26, 19, 50, 0.78);
+    --app-surface-border: rgba(212, 175, 55, 0.22);
+    --app-accent-glow: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(212, 175, 55, 0.09), transparent 72%);
+    --app-scroll-track: #0d091a;
+    --app-scroll-thumb: #362863;
+  }
+
+  :root[data-bg-theme='midnight'] {
+    --app-bg-solid: #070b14;
+    --app-bg-gradient: linear-gradient(155deg, #070b14 0%, #0b1222 48%, #111827 100%);
+    --app-header-bg: rgba(7, 11, 20, 0.92);
+    --app-surface-glass: rgba(19, 28, 49, 0.78);
+    --app-surface-border: rgba(212, 175, 55, 0.22);
+    --app-accent-glow: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(212, 175, 55, 0.08), transparent 72%);
+    --app-scroll-track: #070b14;
+    --app-scroll-thumb: #23304c;
+  }
+
   html {
     font-family: "Cairo", "Noto Sans Arabic", "Noto Naskh Arabic", "Geeza Pro", "Segoe UI", Tahoma, system-ui, -apple-system, sans-serif;
     color-scheme: dark;
   }
 
   body {
-    background: linear-gradient(160deg, #070b14 0%, #0b1120 50%, #111827 100%);
+    background-color: var(--app-bg-solid);
+    background-image: var(--app-bg-gradient);
     min-height: 100vh;
+    transition: background-color 220ms ease;
   }
 
   .tabular-nums {
@@ -23,11 +92,12 @@
 
 /* Luxury Frosted Glass Surface */
 .luxury-glass {
-  background: rgba(19, 28, 49, 0.78);
+  background: var(--app-surface-glass);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(212, 175, 55, 0.22);
+  border: 1px solid var(--app-surface-border);
   transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 220ms ease,
     box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
     transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -63,11 +133,11 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #070b14;
+  background: var(--app-scroll-track);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #23304c;
+  background: var(--app-scroll-thumb);
   border-radius: 3px;
 }
 

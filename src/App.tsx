@@ -691,7 +691,7 @@ export default function App() {
 
   if (startupError) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#070B14] p-6 text-center text-[#F8FAFC]">
+      <div className="flex min-h-screen items-center justify-center bg-[var(--app-bg-solid)] p-6 text-center text-[#F8FAFC]">
         <div className="luxury-glass max-w-md rounded-2xl p-6 space-y-3">
           <AlertTriangle className="mx-auto h-10 w-10 text-[#EF4444]" />
           <h1 className="text-lg font-bold">تعذر تشغيل قاعدة البيانات المحلية</h1>
@@ -703,7 +703,7 @@ export default function App() {
 
   if (!dbReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#070B14] text-sm font-semibold text-[#F3E5AB]">
+      <div className="flex min-h-screen items-center justify-center bg-[var(--app-bg-solid)] text-sm font-semibold text-[#F3E5AB]">
         جاري تهيئة مواعيدي برو...
       </div>
     );

@@ -4,21 +4,19 @@ export function LuxuryBackdrop() {
       aria-hidden="true"
       className="no-print pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
-      {/* Royal Midnight Navy to Obsidian Base */}
+      {/* Dynamic Theme Base */}
       <div
-        className="absolute inset-0"
+        className="absolute inset-0 transition-all duration-300"
         style={{
-          background:
-            'linear-gradient(155deg, #070B14 0%, #0B1222 48%, #111827 100%)',
+          background: 'var(--app-bg-gradient)',
         }}
       />
 
-      {/* Warm Champagne-Gold Radial Glow */}
+      {/* Warm Ambient Radial Glow */}
       <div
-        className="absolute inset-x-0 top-0 h-[520px]"
+        className="absolute inset-x-0 top-0 h-[520px] transition-all duration-300"
         style={{
-          background:
-            'radial-gradient(ellipse 75% 55% at 50% 0%, rgba(212, 175, 55, 0.08), transparent 72%)',
+          background: 'var(--app-accent-glow)',
         }}
       />
 
