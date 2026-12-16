@@ -226,6 +226,93 @@ describe('QAAATI PRO 2.0 Automated Verification Suite', () => {
       expect(fulfilled).toHaveLength(1);
       expect(rejected).toHaveLength(1);
     });
+
+    it('allows multiple timed appointments on the same period with distinct times, blocks exact time duplicates, and frees cancelled slots', async () => {
+      const appt1 = await saveBookingAtomic(db, hallId, deviceId, {
+        customerName: 'مراجع أول',
+        phone: '0551112233',
+        date: '2026-12-26',
+        period: 'half_day_morning',
+        appointmentTime: '09:00',
+        serviceType: 'كشف واستشارة',
+        status: 'confirmed',
+        guestsCount: 1,
+        totalAmount: 5000,
+        paidAmount: 2000,
+        notes: '',
+      });
+
+      // Different time in the same morning period MUST succeed
+      const appt2 = await saveBookingAtomic(db, hallId, deviceId, {
+        customerName: 'مراجع ثاني',
+        phone: '0552223344',
+        date: '2026-12-26',
+        period: 'half_day_morning',
+        appointmentTime: '10:30',
+        serviceType: 'جلسة متابعة',
+        status: 'pending',
+        guestsCount: 1,
+        totalAmount: 4000,
+        paidAmount: 0,
+        notes: '',
+      });
+      expect(appt2.id).not.toBe(appt1.id);
+      expect(appt2.appointmentTime).toBe('10:30');
+
+      // Exact duplicate time MUST fail
+      await expect(
+        saveBookingAtomic(db, hallId, deviceId, {
+          customerName: 'مراجع متعارض بالوقت',
+          phone: '0553334455',
+          date: '2026-12-26',
+          period: 'half_day_morning',
+          appointmentTime: '09:00',
+          serviceType: 'كشف',
+          status: 'confirmed',
+          guestsCount: 1,
+          totalAmount: 5000,
+          paidAmount: 0,
+          notes: '',
+        })
+      ).rejects.toThrow(BookingConflictError);
+
+      // Cancelling appt1 frees 09:00 so a new appointment at 09:00 succeeds
+      await saveBookingAtomic(
+        db,
+        hallId,
+        deviceId,
+        {
+          customerName: appt1.customerName,
+          phone: appt1.phone,
+          date: appt1.date,
+          period: appt1.period,
+          appointmentTime: appt1.appointmentTime,
+          serviceType: appt1.serviceType,
+          status: 'cancelled',
+          guestsCount: appt1.guestsCount,
+          totalAmount: appt1.totalAmount,
+          paidAmount: appt1.paidAmount,
+          notes: appt1.notes,
+        },
+        appt1.id
+      );
+
+      const replacement = await saveBookingAtomic(db, hallId, deviceId, {
+        customerName: 'بديل الساعة 09:00',
+        phone: '0554445566',
+        date: '2026-12-26',
+        period: 'half_day_morning',
+        appointmentTime: '09:00',
+        serviceType: 'كشف جديد',
+        status: 'confirmed',
+        guestsCount: 1,
+        totalAmount: 5000,
+        paidAmount: 5000,
+        notes: '',
+      });
+      expect(replacement.appointmentTime).toBe('09:00');
+      expect(replacement.status).toBe('confirmed');
+    });
   });
 
   // 2. Financial Integrity, Reversals & Reports

@@ -39,7 +39,10 @@ import {
   SyncConflictRecord,
   SyncStateRecord,
 } from '../types/booking';
-import { exportBookingsToCSV } from '../utils/formatters';
+import {
+  BUSINESS_CATEGORY_OPTIONS,
+  exportBookingsToCSV,
+} from '../utils/formatters';
 import {
   formatTrialCountdown,
   LicenseState,
@@ -188,7 +191,7 @@ export function SettingsView({
       ...form,
       hallName: isHallNameLocked
         ? licenseState.licensedHallName!
-        : form.hallName.trim() || 'قاعة المناسبات',
+        : form.hallName.trim() || 'مركز إدارة المواعيد',
       currency: form.currency.trim() || 'د.ج',
     });
     setSavedToast(true);
@@ -342,21 +345,21 @@ export function SettingsView({
 
   return (
     <section
-      aria-label="إعدادات القاعة والترخيص والأمان والنسخ الاحتياطي"
+      aria-label="إعدادات النشاط والترخيص والأمان والنسخ الاحتياطي"
       className="space-y-6"
     >
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Hall Settings Form */}
+        {/* Workspace Settings Form */}
         <form
           onSubmit={handleSubmit}
           className="luxury-glass space-y-5 rounded-xl p-5 lg:col-span-2"
         >
           <div className="border-b border-white/[0.08] pb-3">
             <h2 className="text-base font-bold text-[#F8FAFC]">
-              إعدادات القاعة والوصل
+              إعدادات النشاط التجاري والوصل
             </h2>
             <p className="mt-1 text-xs text-[#94A3B8]">
-              تُحفظ هذه البيانات في قاعدة IndexedDB المحلية وتظهر في الواجهة ووصل الحجز المطبوع.
+              تُحفظ هذه البيانات محلياً وتظهر في الواجهة ووصل الموعد المطبوع، وتحدد اختيارات الخدمات السريعة.
             </p>
           </div>
 
@@ -367,7 +370,7 @@ export function SettingsView({
                   htmlFor="hallName"
                   className="block text-xs font-semibold text-[#CBD5E1]"
                 >
-                  اسم قاعة الحفلات
+                  اسم النشاط / المؤسسة
                 </label>
                 {isHallNameLocked && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E5C158]">
@@ -397,10 +400,35 @@ export function SettingsView({
 
             <div>
               <label
+                htmlFor="businessCategory"
+                className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]"
+              >
+                مجال النشاط (لتخصيص قوالب الخدمات)
+              </label>
+              <select
+                id="businessCategory"
+                value={form.businessCategory || 'general'}
+                onChange={(e) =>
+                  setForm({ ...form, businessCategory: e.target.value })
+                }
+                className="min-h-[42px] w-full rounded-lg border border-white/[0.12] bg-[#070B14]/80 px-3 text-sm text-[#F8FAFC] focus:border-[#D4AF37] focus:outline-none"
+              >
+                {BUSINESS_CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
                 htmlFor="hallPhone"
                 className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]"
               >
-                هاتف الإدارة (للوصل والواجهة)
+                هاتف الاستقبال / الإدارة
               </label>
               <input
                 id="hallPhone"
@@ -411,15 +439,13 @@ export function SettingsView({
                 className="min-h-[42px] w-full rounded-lg border border-white/[0.12] bg-[#070B14]/80 px-3 text-right font-mono text-sm text-[#F8FAFC] focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="hallAddress"
                 className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]"
               >
-                عنوان القاعة
+                عنوان النشاط / المقر
               </label>
               <input
                 id="hallAddress"
@@ -431,40 +457,40 @@ export function SettingsView({
                 className="min-h-[42px] w-full rounded-lg border border-white/[0.12] bg-[#070B14]/80 px-3 text-sm text-[#F8FAFC] focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
+          </div>
 
-            <div>
-              <label
-                htmlFor="currencyInput"
-                className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]"
-              >
-                العملة المعتمدة
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  id="currencyInput"
-                  type="text"
-                  value={form.currency}
-                  onChange={(e) =>
-                    setForm({ ...form, currency: e.target.value })
-                  }
-                  className="min-h-[42px] w-24 rounded-lg border border-white/[0.12] bg-[#070B14]/80 px-3 text-center text-sm font-semibold text-[#E5C158] focus:border-[#D4AF37] focus:outline-none"
-                />
-                <div className="flex flex-wrap items-center gap-1">
-                  {CURRENCY_PRESETS.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setForm({ ...form, currency: c })}
-                      className={`min-h-[36px] rounded-md border px-2.5 text-xs font-medium transition-colors ${
-                        form.currency === c
-                          ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#E5C158]'
-                          : 'border-white/[0.1] bg-[#070B14]/60 text-[#94A3B8] hover:text-white'
-                      }`}
-                    >
-                      {c}
-                    </button>
-                  ))}
-                </div>
+          <div>
+            <label
+              htmlFor="currencyInput"
+              className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]"
+            >
+              العملة المعتمدة
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <input
+                id="currencyInput"
+                type="text"
+                value={form.currency}
+                onChange={(e) =>
+                  setForm({ ...form, currency: e.target.value })
+                }
+                className="min-h-[42px] w-24 rounded-lg border border-white/[0.12] bg-[#070B14]/80 px-3 text-center text-sm font-semibold text-[#E5C158] focus:border-[#D4AF37] focus:outline-none"
+              />
+              <div className="flex flex-wrap items-center gap-1">
+                {CURRENCY_PRESETS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setForm({ ...form, currency: c })}
+                    className={`min-h-[36px] rounded-md border px-2.5 text-xs font-medium transition-colors ${
+                      form.currency === c
+                        ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#E5C158]'
+                        : 'border-white/[0.1] bg-[#070B14]/60 text-[#94A3B8] hover:text-white'
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -474,14 +500,14 @@ export function SettingsView({
               htmlFor="contractTerms"
               className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]"
             >
-              بنود وشروط العقد المطبوع (اختياري)
+              شروط وبنود الوصل المطبوع (اختياري)
             </label>
             <textarea
               id="contractTerms"
               rows={2}
               value={form.contractTerms || ''}
               onChange={(e) => setForm({ ...form, contractTerms: e.target.value })}
-              placeholder="مثال: العربون غير مسترد في حال الإلغاء قبل الحفل بأقل من 15 يوماً..."
+              placeholder="مثال: يرجى الحضور قبل الموعد بـ 10 دقائق، أو الإشعار قبل 24 ساعة في حال التأجيل..."
               className="w-full rounded-lg border border-white/[0.12] bg-[#070B14]/80 p-3 text-xs text-[#F8FAFC] placeholder-[#475569] focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
@@ -737,18 +763,18 @@ export function SettingsView({
 
       {/* Multi-Hall Accounts, PIN Security & Optional Cloud Sync */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Hall Accounts & Local PBKDF2 PIN Lock */}
+        {/* Branch / Activity Accounts & Local PBKDF2 PIN Lock */}
         <div className="luxury-glass space-y-4 rounded-xl p-5">
           <div className="flex items-center gap-2 border-b border-white/[0.08] pb-3">
             <Building2 className="h-4 w-4 text-[#E5C158]" aria-hidden="true" />
             <h2 className="text-base font-bold text-[#F8FAFC]">
-              حسابات القاعات وقفل الأمان المحلي (PIN)
+              حسابات الفروع والأنشطة وقفل الأمان (PIN)
             </h2>
           </div>
 
           <div className="space-y-2">
             <label htmlFor="hallSelector" className="block text-xs font-semibold text-[#CBD5E1]">
-              الحساب النشط حالياً ({halls.length})
+              النشاط / الفرع النشط حالياً ({halls.length})
             </label>
             <div className="flex flex-wrap gap-2">
               <select
@@ -769,7 +795,7 @@ export function SettingsView({
                 type="text"
                 value={newHallName}
                 onChange={(e) => setNewHallName(e.target.value)}
-                placeholder="إنشاء حساب مستقل لقاعة جديدة..."
+                placeholder="إنشاء حساب مستقل لفرع أو نشاط جديد..."
                 className="min-h-[38px] flex-1 rounded-lg border border-white/[0.12] bg-[#070B14]/80 px-3 text-xs text-white placeholder-[#64748B]"
               />
               <button
@@ -780,9 +806,9 @@ export function SettingsView({
                     setNewHallName('');
                   }
                 }}
-                className="rounded-lg border border-[#D4AF37]/35 bg-[#D4AF37]/15 px-3 text-xs font-semibold text-[#F3E5AB]"
+                className="rounded-lg border border-[#D4AF37]/35 bg-[#D4AF37]/15 px-3 text-xs font-semibold text-[#F3E5AB] whitespace-nowrap"
               >
-                + إضافة قاعة
+                + إضافة فرع / نشاط
               </button>
             </div>
           </div>
@@ -970,7 +996,7 @@ export function SettingsView({
             </div>
             {licenseState.mode === 'full' && licenseState.licensedHallName && (
               <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] pt-2">
-                <span className="text-[#94A3B8]">اسم القاعة المرخّصة:</span>
+                <span className="text-[#94A3B8]">اسم الجهة المرخّصة:</span>
                 <span className="font-bold text-[#E5C158]">
                   {licenseState.licensedHallName}
                 </span>
@@ -1015,7 +1041,7 @@ export function SettingsView({
           <div className="flex items-center gap-2 rounded-lg border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-3 py-2 text-xs font-bold text-[#F3E5AB]">
             <Award className="h-4 w-4 shrink-0 text-[#E5C158]" aria-hidden="true" />
             <span>
-              اسم القاعة المرخّصة:{' '}
+              اسم الجهة المرخّصة:{' '}
               {v2UpgradePreview || legacyUpgradePreview?.licensedHallName}
             </span>
           </div>

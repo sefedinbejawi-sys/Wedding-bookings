@@ -172,6 +172,7 @@ export async function createOrUpdateHallProfile(
       hallPhone: record.phone || '',
       hallAddress: record.address || '',
       currency: record.currency,
+      businessCategory: 'general',
       soundAlertsEnabled: true,
       browserNotificationsEnabled: false,
       updatedAt: nowIso,

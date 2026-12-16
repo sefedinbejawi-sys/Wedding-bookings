@@ -5,6 +5,7 @@ import {
   paymentReversalSchema,
 } from '../schemas/domainSchemas';
 import {
+  AppointmentStatus,
   AuditActionType,
   AuditLogEntry,
   Booking,
@@ -73,12 +74,20 @@ export function findBookingConflicts(
   existingBookings: Booking[],
   date: string,
   period: BookingPeriod,
-  excludeBookingId?: string
+  excludeBookingId?: string,
+  appointmentTime?: string
 ): Booking[] {
+  const cleanIncomingTime = appointmentTime?.trim() || '';
   return existingBookings.filter((b) => {
     if (b.deletedAt) return false;
+    if (b.status === 'cancelled') return false;
     if (excludeBookingId && b.id === excludeBookingId) return false;
     if (b.date !== date) return false;
+    if (period === 'full_day' || b.period === 'full_day') return true;
+    const existingTime = b.appointmentTime?.trim() || '';
+    if (cleanIncomingTime && existingTime) {
+      return existingTime === cleanIncomingTime;
+    }
     return doPeriodsConflict(b.period, period);
   });
 }
@@ -105,7 +114,7 @@ export function buildAuditEntry(params: {
     id: createUuid(),
     hallId: params.hallId,
     deviceId: params.deviceId,
-    actorLabel: params.actorLabel || 'مدير القاعة',
+    actorLabel: params.actorLabel || 'مدير النظام',
     action: params.action,
     entityType: params.entityType,
     entityId: params.entityId,
@@ -212,6 +221,9 @@ export interface SaveBookingInput {
   customerName: string;
   phone: string;
   date: string;
+  appointmentTime?: string;
+  serviceType?: string;
+  status?: AppointmentStatus;
   notes: string;
   period: BookingPeriod;
   guestsCount: number;
@@ -226,7 +238,11 @@ export async function listActiveBookings(
   const rows = await db.bookings.where('hallId').equals(hallId).toArray();
   return rows
     .filter((b) => !b.deletedAt)
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .sort((a, b) => {
+      const dateCmp = a.date.localeCompare(b.date);
+      if (dateCmp !== 0) return dateCmp;
+      return (a.appointmentTime || '').localeCompare(b.appointmentTime || '');
+    });
 }
 
 export async function saveBookingAtomic(
@@ -239,7 +255,7 @@ export async function saveBookingAtomic(
   const parsed = bookingInputSchema.safeParse(rawInput);
   if (!parsed.success) {
     throw new DomainValidationError(
-      parsed.error.issues[0]?.message || 'بيانات الحجز غير مكتملة أو غير صالحة.'
+      parsed.error.issues[0]?.message || 'بيانات الموعد غير مكتملة أو غير صالحة.'
     );
   }
   const input = parsed.data;
@@ -250,22 +266,26 @@ export async function saveBookingAtomic(
         'rw',
         [db.bookings, db.payments, db.receipt_sequences, db.audit_logs, db.sync_outbox],
         async () => {
-          // 1. Atomic in-transaction conflict check on [hallId+date]
+          // 1. Atomic in-transaction conflict check on [hallId+date] (skipped if appointment is cancelled)
           const sameDayBookings = await db.bookings
             .where('[hallId+date]')
             .equals([hallId, input.date])
             .toArray();
 
-          const conflicts = findBookingConflicts(
-            sameDayBookings,
-            input.date,
-            input.period,
-            editingId
-          );
+          const conflicts =
+            input.status === 'cancelled'
+              ? []
+              : findBookingConflicts(
+                  sameDayBookings,
+                  input.date,
+                  input.period,
+                  editingId,
+                  input.appointmentTime
+                );
 
           if (conflicts.length > 0) {
             throw new BookingConflictError(
-              `يوجد تعارض في الموعد بتاريخ ${input.date}. لا يمكن حفظ الحجز قبل اختيار فترة أو تاريخ متاح.`,
+              `يوجد تعارض في الموعد بتاريخ ${input.date}. لا يمكن حفظ الموعد قبل اختيار وقت أو تاريخ متاح.`,
               conflicts
             );
           }
@@ -275,7 +295,7 @@ export async function saveBookingAtomic(
           if (editingId) {
             const existing = await db.bookings.get(editingId);
             if (!existing || existing.hallId !== hallId || existing.deletedAt) {
-              throw new DomainValidationError('الحجز المطلوب تعديله غير موجود.');
+              throw new DomainValidationError('الموعد المطلوب تعديله غير موجود.');
             }
 
             // Preserve payment ledger integrity on edit
@@ -314,6 +334,9 @@ export async function saveBookingAtomic(
               customerName: input.customerName,
               phone: input.phone,
               date: input.date,
+              appointmentTime: input.appointmentTime || undefined,
+              serviceType: input.serviceType || undefined,
+              status: input.status || 'confirmed',
               notes: input.notes,
               period: input.period,
               guestsCount: input.guestsCount,
@@ -335,11 +358,14 @@ export async function saveBookingAtomic(
                 action: 'booking_updated',
                 entityType: 'booking',
                 entityId: updated.id,
-                summary: `تعديل حجز ${updated.customerName} (${updated.receiptNumber}) بتاريخ ${updated.date}`,
+                summary: `تعديل موعد ${updated.customerName} (${updated.receiptNumber}) بتاريخ ${updated.date}`,
                 metadata: {
                   receiptNumber: updated.receiptNumber,
                   date: updated.date,
                   period: updated.period,
+                  appointmentTime: updated.appointmentTime,
+                  serviceType: updated.serviceType,
+                  status: updated.status,
                   totalAmount: updated.totalAmount,
                 },
               })
@@ -372,7 +398,7 @@ export async function saveBookingAtomic(
                     bookingId,
                     amount: normalizedPaid,
                     date: today,
-                    note: 'دفعة أولى عند الحجز',
+                    note: 'دفعة أولى عند تأكيد الموعد',
                     kind: 'payment',
                     createdAt: nowIso,
                   },
@@ -386,6 +412,9 @@ export async function saveBookingAtomic(
             customerName: input.customerName,
             phone: input.phone,
             date: input.date,
+            appointmentTime: input.appointmentTime || undefined,
+            serviceType: input.serviceType || undefined,
+            status: input.status || 'confirmed',
             notes: input.notes,
             period: input.period,
             guestsCount: input.guestsCount,
@@ -413,11 +442,14 @@ export async function saveBookingAtomic(
               action: 'booking_created',
               entityType: 'booking',
               entityId: newBooking.id,
-              summary: `إنشاء حجز جديد ${newBooking.customerName} (${newBooking.receiptNumber}) بتاريخ ${newBooking.date}`,
+              summary: `إنشاء موعد جديد ${newBooking.customerName} (${newBooking.receiptNumber}) بتاريخ ${newBooking.date}`,
               metadata: {
                 receiptNumber: newBooking.receiptNumber,
                 date: newBooking.date,
                 period: newBooking.period,
+                appointmentTime: newBooking.appointmentTime,
+                serviceType: newBooking.serviceType,
+                status: newBooking.status,
                 totalAmount: newBooking.totalAmount,
                 paidAmount: newBooking.paidAmount,
               },
@@ -724,7 +756,7 @@ export async function deleteBookingAtomic(
               action: 'booking_deleted',
               entityType: 'booking',
               entityId: booking.id,
-              summary: `حذف حجز ${booking.customerName} (${booking.receiptNumber}) بتاريخ ${booking.date}`,
+              summary: `حذف موعد ${booking.customerName} (${booking.receiptNumber}) بتاريخ ${booking.date}`,
               metadata: {
                 receiptNumber: booking.receiptNumber,
                 date: booking.date,

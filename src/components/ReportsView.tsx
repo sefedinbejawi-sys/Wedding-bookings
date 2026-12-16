@@ -152,9 +152,9 @@ export function ReportsView({
         <div className="flex items-start gap-2.5 rounded-xl border border-[#F59E0B]/45 bg-[#F59E0B]/12 px-4 py-3 text-xs text-[#FDE68A]">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" aria-hidden="true" />
           <span>
-            تم رصد {formatNumber(report.discrepancyCount)} حجز يحتوي على فرق بين الرصيد
+            تم رصد {formatNumber(report.discrepancyCount)} موعد يحتوي على فرق بين الرصيد
             المسجل ومجموع الدفعات التفصيلية (من بيانات مرحلة سابقة). راجع سجل التدقيق أو
-            افتح نافذة الدفعات للحجز المعني.
+            افتح نافذة الدفعات للموعد المعني.
           </span>
         </div>
       )}
@@ -162,12 +162,12 @@ export function ReportsView({
       {/* 4 Financial Metrics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl luxury-glass p-4">
-          <p className="text-xs text-[#94A3B8]">إجمالي قيمة العقود</p>
+          <p className="text-xs text-[#94A3B8]">إجمالي قيمة المواعيد</p>
           <p className="mt-2 font-mono text-xl font-semibold text-[#F8FAFC] tabular-nums">
             {formatCurrency(report.totalContractValue, settings.currency)}
           </p>
           <p className="mt-1 text-xs text-[#64748B] tabular-nums">
-            متوسط الحجز: {formatCurrency(report.avgContractValue, settings.currency)}
+            متوسط الموعد: {formatCurrency(report.avgContractValue, settings.currency)}
           </p>
         </div>
 
@@ -182,22 +182,22 @@ export function ReportsView({
         </div>
 
         <div className="rounded-xl luxury-glass p-4">
-          <p className="text-xs text-[#94A3B8]">إجمالي الذمم غير المحصلة</p>
+          <p className="text-xs text-[#94A3B8]">إجمالي المستحقات غير المحصلة</p>
           <p className="mt-2 font-mono text-xl font-semibold text-[#F59E0B] tabular-nums">
             {formatCurrency(report.totalRemaining, settings.currency)}
           </p>
           <p className="mt-1 text-xs text-[#64748B] tabular-nums">
-            موزعة على {formatNumber(report.unpaidCount)} حجز
+            موزعة على {formatNumber(report.unpaidCount)} موعد
           </p>
         </div>
 
         <div className="rounded-xl luxury-glass p-4">
-          <p className="text-xs text-[#94A3B8]">متوسط عدد الضيوف</p>
+          <p className="text-xs text-[#94A3B8]">إجمالي المستفيدين / الأشخاص</p>
           <p className="mt-2 font-mono text-xl font-semibold text-[#E5C158] tabular-nums">
-            {formatNumber(report.avgGuests)} ضيف
+            {formatNumber(report.totalGuests)} شخص
           </p>
           <p className="mt-1 text-xs text-[#64748B] tabular-nums">
-            إجمالي الضيوف: {formatNumber(report.totalGuests)}
+            المتوسط لكل موعد: {formatNumber(report.avgGuests)}
           </p>
         </div>
       </div>
@@ -226,7 +226,7 @@ export function ReportsView({
                           {formatArabicMonthYear(m.monthKey)}
                         </span>
                         <span className="text-[#64748B] tabular-nums">
-                          · {formatNumber(m.count)} حجز
+                          · {formatNumber(m.count)} موعد
                         </span>
                       </div>
                       <div className="flex items-center gap-3 font-mono tabular-nums">
@@ -261,7 +261,7 @@ export function ReportsView({
         <div className="space-y-6">
           <div className="rounded-xl luxury-glass p-5">
             <h3 className="border-b border-white/[0.07] pb-3 text-sm font-bold text-[#F8FAFC]">
-              توزيع أنواع الحجز
+              توزيع الفترات الزمنية
             </h3>
             <div className="mt-4 divide-y divide-white/[0.06]">
               {report.periodBreakdown.map((p) => {
@@ -279,7 +279,7 @@ export function ReportsView({
                       </span>
                     </div>
                     <div className="mt-1.5 flex items-center justify-between text-xs text-[#94A3B8] tabular-nums">
-                      <span>متوسط {formatNumber(p.avgGuests)} ضيف</span>
+                      <span>متوسط {formatNumber(p.avgGuests)} فرد</span>
                       <span className="font-mono text-[#CBD5E1]">
                         {formatCurrency(p.revenue, settings.currency)}
                       </span>
@@ -300,7 +300,7 @@ export function ReportsView({
                   <div key={y.yearKey} className="flex items-center justify-between py-2.5 text-xs">
                     <div>
                       <span className="font-mono font-bold text-[#F8FAFC]">{y.yearKey}</span>
-                      <span className="mr-2 text-[#64748B]">({y.count} حجز)</span>
+                      <span className="mr-2 text-[#64748B]">({y.count} موعد)</span>
                     </div>
                     <span className="font-mono font-semibold text-[#10B981] tabular-nums">
                       {formatCurrency(y.paid, settings.currency)}
@@ -367,7 +367,7 @@ export function ReportsView({
 
         {unpaidBookings.length === 0 ? (
           <p className="p-8 text-center text-sm text-[#10B981]">
-            ممتاز! جميع الحجوزات في هذا النطاق مسددة بالكامل.
+            ممتاز! جميع المواعيد في هذا النطاق مسددة بالكامل.
           </p>
         ) : (
           <div className="divide-y divide-white/[0.06]">

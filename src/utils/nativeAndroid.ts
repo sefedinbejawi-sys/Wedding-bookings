@@ -102,11 +102,12 @@ export async function syncNativeBookingNotifications(
     const toSchedule = [];
 
     for (const booking of bookings) {
+      if (booking.status === 'cancelled') continue;
       const diff = getDayDifferenceFromToday(booking.date);
       if (diff !== 0 && diff !== 1) continue;
 
       const eventDate = parseLocalDate(booking.date);
-      // Morning reminder at 08:30 AM on the event day (or in 15s if Today morning has passed)
+      // Morning reminder at 08:30 AM on the appointment day (or in 15s if Today morning has passed)
       const triggerAt = new Date(
         eventDate.getFullYear(),
         eventDate.getMonth(),
@@ -129,16 +130,18 @@ export async function syncNativeBookingNotifications(
         remaining > 0
           ? `المتبقي: ${formatCurrency(remaining, settings.currency)}`
           : 'مدفوع بالكامل';
+      const timeText = booking.appointmentTime ? ` · الساعة ${booking.appointmentTime}` : '';
+      const serviceText = booking.serviceType ? ` · ${booking.serviceType}` : '';
 
       toSchedule.push({
         id: hashIdToInt(booking.id),
         title:
           diff === 0
-            ? `حفل اليوم — ${settings.hallName}`
-            : `تذكير حفل غداً — ${settings.hallName}`,
+            ? `موعد اليوم — ${settings.hallName}`
+            : `تذكير موعد غداً — ${settings.hallName}`,
         body: `${booking.customerName} (${getPeriodLabel(
           booking.period
-        )}) · ${booking.guestsCount} ضيف · ${balanceText}`,
+        )})${timeText}${serviceText} · ${balanceText}`,
         schedule: { at: new Date(scheduleTime), allowWhileIdle: true },
       });
     }

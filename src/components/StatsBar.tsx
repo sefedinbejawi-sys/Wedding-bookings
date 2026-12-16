@@ -66,7 +66,7 @@ export function StatsBar({
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold text-[#94A3B8] sm:text-xs">
-            إجمالي الحجوزات
+            إجمالي المواعيد
           </span>
           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.04] text-[#CBD5E1]">
             <CalendarCheck className="h-4 w-4" aria-hidden="true" />
@@ -79,15 +79,15 @@ export function StatsBar({
 
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold tabular-nums sm:text-[11px]">
           <span className="rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-2 py-0.5 text-[#E5C158]">
-            {formatNumber(fullDayCount)} نهار كامل
+            {formatNumber(fullDayCount)} يوم كامل
           </span>
           <span className="rounded-full border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[#CBD5E1]">
-            {formatNumber(halfDayCount)} نصف يوم
+            {formatNumber(halfDayCount)} فترات محددة
           </span>
         </div>
       </button>
 
-      {/* Card 2: Upcoming Events */}
+      {/* Card 2: Upcoming Appointments */}
       <button
         type="button"
         onClick={onFilterUpcoming}
@@ -95,7 +95,7 @@ export function StatsBar({
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold text-[#94A3B8] sm:text-xs">
-            المناسبات القادمة
+            المواعيد القادمة
           </span>
           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#E5C158]">
             <CalendarClock className="h-4 w-4" aria-hidden="true" />
@@ -108,8 +108,8 @@ export function StatsBar({
 
         <p className="mt-2.5 text-[11px] font-medium text-[#E5C158]/90 tabular-nums">
           {imminentCount > 0
-            ? `${formatNumber(imminentCount)} مناسبات خلال 3 أيام`
-            : 'لا توجد مناسبات خلال 3 أيام'}
+            ? `${formatNumber(imminentCount)} مواعيد خلال 3 أيام`
+            : 'لا توجد مواعيد خلال 3 أيام'}
         </p>
       </button>
 
@@ -179,8 +179,8 @@ export function StatsBar({
           }`}
         >
           {unpaidCount > 0
-            ? `${formatNumber(unpaidCount)} حجز بانتظار التصفية`
-            : 'جميع الحجوزات خالصة'}
+            ? `${formatNumber(unpaidCount)} موعد بانتظار التصفية`
+            : 'جميع المواعيد خالصة'}
         </p>
       </button>
     </section>

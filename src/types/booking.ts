@@ -1,5 +1,7 @@
 export type BookingPeriod = 'full_day' | 'half_day_morning' | 'half_day_evening';
 
+export type AppointmentStatus = 'confirmed' | 'pending' | 'completed' | 'cancelled';
+
 export type PaymentEntryKind = 'payment' | 'reversal' | 'adjustment';
 
 export interface PaymentRecord {
@@ -33,6 +35,9 @@ export interface Booking {
   customerName: string;
   phone: string;
   date: string; // YYYY-MM-DD
+  appointmentTime?: string; // HH:mm optional
+  serviceType?: string;
+  status?: AppointmentStatus;
   notes: string;
   period: BookingPeriod;
   guestsCount: number;
@@ -53,6 +58,7 @@ export interface HallSettings {
   hallName: string;
   hallPhone: string;
   hallAddress: string;
+  businessCategory?: string;
   currency: string;
   soundAlertsEnabled: boolean;
   browserNotificationsEnabled: boolean;

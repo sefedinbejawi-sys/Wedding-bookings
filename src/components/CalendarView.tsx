@@ -7,6 +7,7 @@ import {
   formatDateInput,
   getPeriodLabel,
   getRemainingAmount,
+  getStatusLabel,
   getTodayString,
 } from '../utils/formatters';
 
@@ -69,6 +70,10 @@ export function CalendarView({
       list.push(b);
       map.set(b.date, list);
     }
+    for (const [key, list] of map.entries()) {
+      list.sort((a, b) => (a.appointmentTime || '').localeCompare(b.appointmentTime || ''));
+      map.set(key, list);
+    }
     return map;
   }, [bookings]);
 
@@ -76,7 +81,7 @@ export function CalendarView({
   const todayStr = getTodayString();
 
   return (
-    <section aria-label="التقويم الشهري للحجوزات" className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+    <section aria-label="التقويم الشهري للمواعيد" className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       {/* Monthly Grid */}
       <div className="rounded-xl luxury-glass p-4 sm:p-5 lg:col-span-2">
         <div className="flex items-center justify-between border-b border-white/[0.07] pb-4">
@@ -129,7 +134,9 @@ export function CalendarView({
             }
 
             const dayNumber = parseInt(dateStr.split('-')[2], 10);
-            const dayBookings = bookingsByDate.get(dateStr) ?? [];
+            const dayBookings = (bookingsByDate.get(dateStr) ?? []).filter(
+              (b) => b.status !== 'cancelled'
+            );
             const isSelected = dateStr === selectedDate;
             const isToday = dateStr === todayStr;
             const hasFullDay = dayBookings.some((b) => b.period === 'full_day');
@@ -167,11 +174,15 @@ export function CalendarView({
                       }`}
                     >
                       {hasFullDay
-                        ? 'محجوز كامل'
-                        : `${dayBookings.length} نصف يوم`}
+                        ? 'يوم كامل'
+                        : dayBookings.length === 1
+                        ? 'موعد واحد'
+                        : `${dayBookings.length} مواعيد`}
                     </span>
                     <span className="hidden truncate text-[#94A3B8] sm:block">
-                      {dayBookings[0].customerName}
+                      {dayBookings[0].appointmentTime
+                        ? `${dayBookings[0].appointmentTime} ${dayBookings[0].customerName}`
+                        : dayBookings[0].customerName}
                     </span>
                   </div>
                 ) : (
@@ -186,7 +197,7 @@ export function CalendarView({
       {/* Selected Day Details Panel */}
       <div className="flex flex-col justify-between rounded-xl luxury-glass p-4 sm:p-5">
         <div>
-          <p className="text-xs font-medium text-[#94A3B8]">تفاصيل اليوم المحدد</p>
+          <p className="text-xs font-medium text-[#94A3B8]">جدول اليوم المحدد</p>
           <h3 className="mt-1 text-base font-bold text-[#F8FAFC]">
             {formatArabicDate(selectedDate)}
           </h3>
@@ -195,10 +206,10 @@ export function CalendarView({
             {selectedDayBookings.length === 0 ? (
               <div className="py-8 text-center">
                 <p className="text-sm font-medium text-[#CBD5E1]">
-                  القاعة متاحة بالكامل في هذا التاريخ
+                  اليوم متاح بالكامل للتسجيل
                 </p>
                 <p className="mt-1 text-xs text-[#64748B]">
-                  يمكنك تسجيل حجز نهار كامل أو فترتين (صباحي ومسائي).
+                  يمكنك تسجيل مواعيد صباحية أو مسائية محددة بالساعة، أو حجز يوم كامل.
                 </p>
               </div>
             ) : (
@@ -208,10 +219,26 @@ export function CalendarView({
                   <div key={b.id} className="py-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="text-sm font-semibold text-[#F8FAFC]">
-                          {b.customerName}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="text-sm font-semibold text-[#F8FAFC]">
+                            {b.customerName}
+                          </p>
+                          {b.appointmentTime && (
+                            <span
+                              dir="ltr"
+                              className="rounded border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#F3E5AB]"
+                            >
+                              {b.appointmentTime}
+                            </span>
+                          )}
+                          {b.status && b.status !== 'confirmed' && (
+                            <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-[#CBD5E1]">
+                              {getStatusLabel(b.status)}
+                            </span>
+                          )}
+                        </div>
                         <p className="mt-0.5 text-xs text-[#E5C158]">
+                          {b.serviceType ? `${b.serviceType} · ` : ''}
                           {getPeriodLabel(b.period)}
                         </p>
                       </div>
@@ -224,8 +251,12 @@ export function CalendarView({
                       </button>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-[#94A3B8] tabular-nums">
-                      <span>{b.guestsCount} ضيف</span>
-                      <span aria-hidden="true">·</span>
+                      {b.guestsCount > 1 && (
+                        <>
+                          <span>{b.guestsCount} أشخاص</span>
+                          <span aria-hidden="true">·</span>
+                        </>
+                      )}
                       <span>
                         {remaining > 0
                           ? `متبقي ${formatCurrency(remaining, settings.currency)}`
@@ -245,7 +276,7 @@ export function CalendarView({
           className="mt-6 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#080B11] transition-colors hover:bg-[#E5C158]"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>حجز في هذا التاريخ</span>
+          <span>إضافة موعد في هذا التاريخ</span>
         </button>
       </div>
     </section>

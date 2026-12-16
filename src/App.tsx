@@ -353,7 +353,7 @@ export default function App() {
   }, [licenseState?.activated, licenseState?.mode]);
 
   useEffect(() => {
-    document.title = `${activeHallName} — QAAATI PRO 2.0`;
+    document.title = `${activeHallName} — مواعيدي برو`;
   }, [activeHallName]);
 
   const { unseenAlertsCount, currentAlertKeys, hasTodayOrTomorrow } = useMemo(() => {
@@ -363,6 +363,7 @@ export default function App() {
     let urgent = false;
 
     for (const b of bookings) {
+      if (b.status === 'cancelled') continue;
       const diff = getDayDifferenceFromToday(b.date);
       if (diff >= 0 && diff <= 3) {
         const key = `up:${b.id}:${b.date}`;
@@ -407,7 +408,7 @@ export default function App() {
     if (activeSettings.browserNotificationsEnabled) {
       sendSafeBrowserNotification(
         `تنبيه عاجل — ${activeHallName}`,
-        'لديك مناسبة مجدولة اليوم أو غداً. راجع لوحة الحجوزات.'
+        'لديك موعد مجدول اليوم أو غداً. راجع جدول المواعيد.'
       );
     }
     if (activeSettings.soundAlertsEnabled) {
@@ -520,7 +521,7 @@ export default function App() {
           action: 'settings_updated',
           entityType: 'settings',
           entityId: hallId,
-          summary: `تحديث إعدادات القاعة (${resolvedName})`,
+          summary: `تحديث إعدادات النشاط (${resolvedName})`,
         })
       );
     });
@@ -703,7 +704,7 @@ export default function App() {
   if (!dbReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#070B14] text-sm font-semibold text-[#F3E5AB]">
-        جاري تهيئة قاعتي برو (QAAATI PRO 2.0)...
+        جاري تهيئة مواعيدي برو...
       </div>
     );
   }
@@ -740,8 +741,8 @@ export default function App() {
     { id: 'all', label: 'الكل' },
     { id: 'upcoming', label: 'اليوم والقادمة' },
     { id: 'unpaid', label: 'متبقي دفعة' },
-    { id: 'full_day', label: 'نهار كامل' },
-    { id: 'half_day', label: 'نصف يوم' },
+    { id: 'full_day', label: 'يوم كامل' },
+    { id: 'half_day', label: 'فترات محددة' },
   ];
 
   return (
@@ -824,7 +825,7 @@ export default function App() {
 
         {/* Compact Executive Overview Strip */}
         <section
-          aria-label="ملخص القاعة والبحث السريع"
+          aria-label="ملخص النشاط والبحث السريع"
           className="luxury-glass rounded-2xl p-3.5 sm:p-4"
         >
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -844,7 +845,7 @@ export default function App() {
                     </span>
                     {licenseState.mode === 'full' && licenseState.licensedHallName && (
                       <span className="rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/12 px-2 py-0.5 text-[10px] font-semibold text-[#E5C158]">
-                        اسم القاعة المرخّصة
+                        مرخّص
                       </span>
                     )}
                   </div>
@@ -883,8 +884,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveView('settings')}
-                title="تعديل معلومات القاعة"
-                aria-label="تعديل معلومات القاعة"
+                title="تعديل معلومات النشاط"
+                aria-label="تعديل معلومات النشاط"
                 className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/25 bg-[#070B14]/70 text-[#E5C158] transition-colors hover:border-[#D4AF37]/55 hover:text-[#F3E5AB]"
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -903,8 +904,8 @@ export default function App() {
                   setSearchQuery(e.target.value);
                   if (activeView !== 'bookings') setActiveView('bookings');
                 }}
-                placeholder="بحث سريع بالاسم أو الهاتف..."
-                aria-label="بحث سريع في الحجوزات"
+                placeholder="بحث بالاسم، الهاتف، أو الخدمة..."
+                aria-label="بحث سريع في المواعيد"
                 className="min-h-[40px] w-full rounded-xl border border-white/[0.1] bg-[#070B14]/80 pr-9 pl-3 text-xs text-[#F8FAFC] placeholder-[#64748B] focus:border-[#D4AF37] focus:outline-none sm:text-sm"
               />
             </div>
@@ -1036,7 +1037,7 @@ export default function App() {
         {sampleCount > 0 && activeView !== 'settings' && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-4 text-xs text-[#94A3B8]">
             <span>
-              يتم عرض {sampleCount} حجوزات تجريبية للمعاينة. يمكنك مسحها في أي وقت.
+              يتم عرض {sampleCount} مواعيد تجريبية للمعاينة. يمكنك مسحها في أي وقت.
             </span>
             <button
               type="button"

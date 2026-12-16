@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   Calendar,
   CalendarPlus,
+  Clock,
   Download,
   Edit3,
   MessageCircle,
@@ -11,7 +12,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import { Booking, FilterType, HallSettings } from '../types/booking';
+import { AppointmentStatus, Booking, FilterType, HallSettings } from '../types/booking';
 import {
   buildCustomerWhatsAppMessage,
   exportBookingsToCSV,
@@ -23,6 +24,7 @@ import {
   getPeriodLabel,
   getRelativeDayLabel,
   getRemainingAmount,
+  getStatusLabel,
   sanitizePhoneForLink,
   sanitizePhoneForWhatsApp,
 } from '../utils/formatters';
@@ -73,31 +75,53 @@ export function BookingsView({
         b.customerName.toLowerCase().includes(q) ||
         b.phone.toLowerCase().includes(q) ||
         b.receiptNumber.toLowerCase().includes(q) ||
+        (b.serviceType && b.serviceType.toLowerCase().includes(q)) ||
+        (b.appointmentTime && b.appointmentTime.toLowerCase().includes(q)) ||
         (b.notes && b.notes.toLowerCase().includes(q))
       );
     });
 
     return [...list].sort((a, b) => {
-      if (sortBy === 'date_asc') return a.date.localeCompare(b.date);
-      if (sortBy === 'date_desc') return b.date.localeCompare(a.date);
+      if (sortBy === 'date_asc') {
+        const cmp = a.date.localeCompare(b.date);
+        return cmp !== 0 ? cmp : (a.appointmentTime || '').localeCompare(b.appointmentTime || '');
+      }
+      if (sortBy === 'date_desc') {
+        const cmp = b.date.localeCompare(a.date);
+        return cmp !== 0 ? cmp : (b.appointmentTime || '').localeCompare(a.appointmentTime || '');
+      }
       return getRemainingAmount(b) - getRemainingAmount(a);
     });
   }, [bookings, filter, searchQuery, sortBy]);
 
+  const getStatusBadgeClass = (status?: AppointmentStatus) => {
+    switch (status) {
+      case 'pending':
+        return 'border-[#F59E0B]/35 bg-[#F59E0B]/12 text-[#FCD34D]';
+      case 'completed':
+        return 'border-[#10B981]/35 bg-[#10B981]/12 text-[#34D399]';
+      case 'cancelled':
+        return 'border-[#EF4444]/35 bg-[#EF4444]/12 text-[#FCA5A5]';
+      case 'confirmed':
+      default:
+        return 'border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#E5C158]';
+    }
+  };
+
   return (
-    <section aria-label="سجل الحجوزات" className="space-y-4">
+    <section aria-label="سجل المواعيد والحجوزات" className="space-y-4">
       {/* Compact List Header: Count, Sort & Excel Export */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <p className="text-xs font-semibold text-[#94A3B8] tabular-nums">
           عرض {formatNumber(filteredBookings.length)} من أصل{' '}
-          {formatNumber(bookings.length)} حجز
+          {formatNumber(bookings.length)} موعد
         </p>
 
         <div className="flex items-center gap-2">
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortOption)}
-            aria-label="ترتيب الحجوزات"
+            aria-label="ترتيب المواعيد"
             className="luxury-glass min-h-[38px] rounded-xl px-3 text-xs font-medium text-[#F8FAFC] focus:border-[#D4AF37] focus:outline-none"
           >
             <option value="date_asc">ترتيب: الأقرب تاريخاً</option>
@@ -122,12 +146,12 @@ export function BookingsView({
         <div className="luxury-glass flex flex-col items-center justify-center rounded-2xl px-6 py-14 text-center">
           <CalendarPlus className="h-10 w-10 text-[#64748B]" aria-hidden="true" />
           <h3 className="mt-4 text-base font-semibold text-[#F8FAFC]">
-            لا توجد حجوزات مطابقة للعرض
+            لا توجد مواعيد مطابقة للعرض
           </h3>
           <p className="mt-1 max-w-md text-sm text-[#94A3B8]">
             {bookings.length === 0
-              ? 'ابدأ بإضافة أول حجز لقاعة الحفلات لتنظيم المواعيد والدفعات.'
-              : 'جرّب تغيير فلتر البحث أو مسح نص البحث لعرض بقية الحجوزات.'}
+              ? 'ابدأ بإضافة أول موعد لتنظيم جدول العمل والعملاء والدفعات المالية.'
+              : 'جرّب تغيير فلتر البحث أو مسح نص البحث لعرض بقية المواعيد.'}
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
             {filter !== 'all' || searchQuery ? (
@@ -136,7 +160,7 @@ export function BookingsView({
                 onClick={onResetFilters}
                 className="min-h-[40px] rounded-xl border border-white/[0.12] px-4 py-2 text-xs font-semibold text-[#F8FAFC] hover:bg-white/[0.04]"
               >
-                عرض كل الحجوزات
+                عرض كل المواعيد
               </button>
             ) : null}
             <button
@@ -144,7 +168,7 @@ export function BookingsView({
               onClick={onNewBooking}
               className="luxury-gold-btn min-h-[40px] rounded-xl px-4 py-2 text-xs font-bold"
             >
-              + إضافة حجز جديد
+              + إضافة موعد جديد
             </button>
             {bookings.length === 0 && onLoadSampleData && (
               <button
@@ -164,12 +188,12 @@ export function BookingsView({
             <table className="w-full border-collapse text-right">
               <thead>
                 <tr className="border-b border-white/[0.08] text-xs font-semibold text-[#94A3B8]">
-                  <th className="px-4 py-3.5">الزبون والهاتف</th>
-                  <th className="px-4 py-3.5">تاريخ الحجز والنوع</th>
-                  <th className="px-4 py-3.5">الضيوف</th>
+                  <th className="px-4 py-3.5">العميل والخدمة</th>
+                  <th className="px-4 py-3.5">التاريخ والوقت</th>
+                  <th className="px-4 py-3.5">الأشخاص</th>
                   <th className="px-4 py-3.5">المبلغ الكامل</th>
                   <th className="px-4 py-3.5">المدفوع</th>
-                  <th className="px-4 py-3.5">الباقي والحالة</th>
+                  <th className="px-4 py-3.5">الباقي والدفع</th>
                   <th className="px-4 py-3.5">الإجراءات</th>
                 </tr>
               </thead>
@@ -199,9 +223,25 @@ export function BookingsView({
                       className="transition-colors hover:bg-white/[0.02]"
                     >
                       <td className="px-4 py-4 align-top">
-                        <div className="font-semibold text-[#F8FAFC]">
-                          {booking.customerName}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-[#F8FAFC]">
+                            {booking.customerName}
+                          </span>
+                          {booking.status && booking.status !== 'confirmed' && (
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${getStatusBadgeClass(
+                                booking.status
+                              )}`}
+                            >
+                              {getStatusLabel(booking.status)}
+                            </span>
+                          )}
                         </div>
+                        {booking.serviceType && (
+                          <div className="mt-1 text-xs font-medium text-[#E5C158]/90">
+                            {booking.serviceType}
+                          </div>
+                        )}
                         <div className="mt-1 flex items-center gap-2 text-xs text-[#94A3B8]">
                           <span dir="ltr" className="font-mono tabular-nums">
                             {booking.phone}
@@ -242,7 +282,15 @@ export function BookingsView({
                             </span>
                           )}
                         </div>
-                        <div className="mt-1.5">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          {booking.appointmentTime && (
+                            <span
+                              dir="ltr"
+                              className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#F3E5AB] tabular-nums"
+                            >
+                              {booking.appointmentTime}
+                            </span>
+                          )}
                           <span
                             className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                               booking.period === 'full_day'
@@ -306,7 +354,7 @@ export function BookingsView({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <a
                             href={`tel:${sanitizePhoneForLink(booking.phone)}`}
-                            title="اتصال بالزبون"
+                            title="اتصال بالعميل"
                             aria-label={`اتصال بـ ${booking.customerName}`}
                             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-[#CBD5E1] transition-colors hover:border-white/20 hover:text-white"
                           >
@@ -317,7 +365,7 @@ export function BookingsView({
                             href={waCustomerUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            title="تذكير واتساب للزبون"
+                            title="تذكير واتساب للعميل"
                             aria-label={`إرسال تذكير واتساب إلى ${booking.customerName}`}
                             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#10B981]/25 bg-[#10B981]/10 text-[#10B981] transition-colors hover:bg-[#10B981]/20"
                           >
@@ -327,8 +375,8 @@ export function BookingsView({
                           <button
                             type="button"
                             onClick={() => onPrintReceipt(booking)}
-                            title="طباعة وصل الحجز"
-                            aria-label={`طباعة وصل حجز ${booking.customerName}`}
+                            title="طباعة وصل الموعد"
+                            aria-label={`طباعة وصل موعد ${booking.customerName}`}
                             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-[#CBD5E1] transition-colors hover:border-white/20 hover:text-white"
                           >
                             <Printer className="h-4 w-4" aria-hidden="true" />
@@ -337,8 +385,8 @@ export function BookingsView({
                           <button
                             type="button"
                             onClick={() => onEditBooking(booking)}
-                            title="تعديل الحجز"
-                            aria-label={`تعديل حجز ${booking.customerName}`}
+                            title="تعديل الموعد"
+                            aria-label={`تعديل موعد ${booking.customerName}`}
                             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-[#CBD5E1] transition-colors hover:border-white/20 hover:text-white"
                           >
                             <Edit3 className="h-4 w-4" aria-hidden="true" />
@@ -428,10 +476,24 @@ export function BookingsView({
                               {relLabel}
                             </span>
                           )}
+                          {booking.status && booking.status !== 'confirmed' && (
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${getStatusBadgeClass(
+                                booking.status
+                              )}`}
+                            >
+                              {getStatusLabel(booking.status)}
+                            </span>
+                          )}
                         </div>
                         <h3 className="mt-1 truncate text-base font-bold text-[#F8FAFC]">
                           {booking.customerName}
                         </h3>
+                        {booking.serviceType && (
+                          <p className="mt-0.5 truncate text-xs font-medium text-[#E5C158]">
+                            {booking.serviceType}
+                          </p>
+                        )}
                         <p
                           dir="ltr"
                           className="mt-0.5 text-right font-mono text-xs text-[#94A3B8] tabular-nums"
@@ -460,12 +522,22 @@ export function BookingsView({
                       </div>
                     </div>
 
-                    {/* Event Details Badges */}
+                    {/* Appointment Details Badges */}
                     <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
                       <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-[#070B14]/60 px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1]">
                         <Calendar className="h-3 w-3 text-[#E5C158]" aria-hidden="true" />
                         <span>{formatArabicDate(booking.date)}</span>
                       </span>
+
+                      {booking.appointmentTime && (
+                        <span
+                          dir="ltr"
+                          className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/35 bg-[#D4AF37]/12 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#F3E5AB] tabular-nums"
+                        >
+                          <Clock className="h-3 w-3 text-[#E5C158]" aria-hidden="true" />
+                          <span>{booking.appointmentTime}</span>
+                        </span>
+                      )}
 
                       <span
                         className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
@@ -477,10 +549,12 @@ export function BookingsView({
                         {getPeriodLabel(booking.period)}
                       </span>
 
-                      <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-[#070B14]/60 px-2.5 py-1 text-[11px] text-[#CBD5E1] tabular-nums">
-                        <Users className="h-3 w-3 text-[#94A3B8]" aria-hidden="true" />
-                        <span>{formatNumber(booking.guestsCount)} ضيف</span>
-                      </span>
+                      {booking.guestsCount > 1 && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-[#070B14]/60 px-2.5 py-1 text-[11px] text-[#CBD5E1] tabular-nums">
+                          <Users className="h-3 w-3 text-[#94A3B8]" aria-hidden="true" />
+                          <span>{formatNumber(booking.guestsCount)} أشخاص</span>
+                        </span>
+                      )}
                     </div>
 
                     {booking.notes && (

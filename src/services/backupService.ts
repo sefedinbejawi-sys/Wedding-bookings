@@ -229,6 +229,12 @@ function normalizeImportedBookings(rawItems: unknown[], hallId: string): {
       customerName,
       phone: String(obj.phone || '').trim(),
       date,
+      appointmentTime: obj.appointmentTime ? String(obj.appointmentTime).trim() : undefined,
+      serviceType: obj.serviceType ? String(obj.serviceType).trim() : undefined,
+      status:
+        obj.status === 'pending' || obj.status === 'completed' || obj.status === 'cancelled'
+          ? obj.status
+          : 'confirmed',
       notes: String(obj.notes || ''),
       period,
       guestsCount,
@@ -325,8 +331,14 @@ export async function inspectBackupFile(
   for (const b of bookings) {
     if (existingIds.has(b.id)) duplicateIdsCount += 1;
     if (existingReceipts.has(b.receiptNumber)) receiptCollisionsCount += 1;
-    if (!existingIds.has(b.id)) {
-      const conflicts = findBookingConflicts(existing, b.date, b.period);
+    if (!existingIds.has(b.id) && b.status !== 'cancelled') {
+      const conflicts = findBookingConflicts(
+        existing,
+        b.date,
+        b.period,
+        undefined,
+        b.appointmentTime
+      );
       if (conflicts.length > 0) dateConflictsCount += 1;
     }
     if (b.financialDiscrepancy) discrepancyCount += 1;
@@ -424,11 +436,16 @@ export async function restoreBackupAtomic(
             continue;
           }
 
-          const conflicts = findBookingConflicts(
-            acceptedSoFar,
-            candidate.date,
-            candidate.period
-          );
+          const conflicts =
+            candidate.status === 'cancelled'
+              ? []
+              : findBookingConflicts(
+                  acceptedSoFar,
+                  candidate.date,
+                  candidate.period,
+                  undefined,
+                  candidate.appointmentTime
+                );
           if (conflicts.length > 0) {
             skippedConflicts += 1;
             continue;
@@ -478,6 +495,8 @@ export async function restoreBackupAtomic(
             ...currentSettings,
             hallPhone: preview.settings.hallPhone ?? currentSettings.hallPhone,
             hallAddress: preview.settings.hallAddress ?? currentSettings.hallAddress,
+            businessCategory:
+              preview.settings.businessCategory ?? currentSettings.businessCategory,
             currency: preview.settings.currency ?? currentSettings.currency,
             hallName: preview.settings.hallName ?? currentSettings.hallName,
             updatedAt: nowIso,

@@ -23,10 +23,10 @@ export default defineConfig(() => {
           'offline.html',
         ],
         manifest: {
-          name: 'QAAATI PRO 2.0 — قاعتي برو',
-          short_name: 'قاعتي برو',
+          name: 'مواعيدي برو — MAWAIDI PRO',
+          short_name: 'مواعيدي برو',
           description:
-            'منصة احترافية لإدارة حجوزات قاعات الحفلات والمناسبات، متابعة الدفعات، الفواتير، والعمل دون إنترنت.',
+            'منصة احترافية شاملة لإدارة المواعيد والحجوزات، متابعة الدفعات، التقارير المالية، والعمل دون إنترنت.',
           theme_color: '#070B14',
           background_color: '#070B14',
           display: 'standalone',

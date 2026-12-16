@@ -127,7 +127,7 @@ export async function verifyV2LicenseToken(
   if (options?.expectedHallId && payload.hallId !== options.expectedHallId) {
     return {
       valid: false,
-      reason: 'هذا الترخيص مخصص لقاعة أخرى ولا يطابق معرف القاعة الحالي.',
+      reason: 'هذا الترخيص مخصص لجهة أخرى ولا يطابق معرف النشاط الحالي.',
     };
   }
 

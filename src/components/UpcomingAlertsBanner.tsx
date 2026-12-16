@@ -61,10 +61,14 @@ export function UpcomingAlertsBanner({
 
   const imminentBookings = bookings
     .filter((b) => {
+      if (b.status === 'cancelled') return false;
       const diff = getDayDifferenceFromToday(b.date);
       return diff >= 0 && diff <= 3;
     })
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .sort((a, b) => {
+      const cmp = a.date.localeCompare(b.date);
+      return cmp !== 0 ? cmp : (a.appointmentTime || '').localeCompare(b.appointmentTime || '');
+    });
 
   if (imminentBookings.length === 0) {
     return null;
@@ -87,7 +91,7 @@ export function UpcomingAlertsBanner({
         await syncNativeBookingNotifications(bookings, settings);
         await sendNativeImmediateNotification(
           `تنبيهات ${settings.hallName}`,
-          `لديك ${imminentBookings.length} مناسبات قريبة خلال 3 أيام.`
+          `لديك ${imminentBookings.length} مواعيد قريبة خلال 3 أيام.`
         );
       } else if (settings.browserNotificationsEnabled) {
         onUpdateSettings({ ...settings, browserNotificationsEnabled: false });
@@ -102,7 +106,7 @@ export function UpcomingAlertsBanner({
         onUpdateSettings({ ...settings, browserNotificationsEnabled: true });
         sendSafeBrowserNotification(
           `تنبيهات ${settings.hallName}`,
-          `لديك ${imminentBookings.length} مناسبات قريبة خلال 3 أيام.`
+          `لديك ${imminentBookings.length} مواعيد قريبة خلال 3 أيام.`
         );
       }
     } else {
@@ -112,7 +116,7 @@ export function UpcomingAlertsBanner({
 
   return (
     <section
-      aria-label="تنبيهات الحجوزات العاجلة والقريبة"
+      aria-label="تنبيهات المواعيد العاجلة والقريبة"
       className={`luxury-glass rounded-xl ${
         hasTodayOrTomorrow ? 'border-[#D4AF37]/45' : ''
       }`}
@@ -122,11 +126,11 @@ export function UpcomingAlertsBanner({
           <CalendarClock className="h-4 w-4 text-[#E5C158]" aria-hidden="true" />
           <h2 className="text-sm font-bold text-[#F8FAFC]">
             {hasTodayOrTomorrow
-              ? 'تنبيه عاجل: مناسبات اليوم وغداً'
-              : 'مناسبات قادمة خلال 3 أيام'}
+              ? 'تنبيه عاجل: مواعيد اليوم وغداً'
+              : 'مواعيد قادمة خلال 3 أيام'}
           </h2>
           <span className="text-xs text-[#94A3B8] tabular-nums">
-            · {imminentBookings.length} مناسبة
+            · {imminentBookings.length} مواعيد
           </span>
         </div>
 
@@ -212,10 +216,21 @@ export function UpcomingAlertsBanner({
                   <span className="text-sm font-semibold text-[#F8FAFC]">
                     {booking.customerName}
                   </span>
+                  {booking.appointmentTime && (
+                    <>
+                      <span aria-hidden="true" className="text-[#475569]">
+                        ·
+                      </span>
+                      <span dir="ltr" className="font-mono text-xs font-bold text-[#F3E5AB]">
+                        {booking.appointmentTime}
+                      </span>
+                    </>
+                  )}
                   <span aria-hidden="true" className="text-[#475569]">
                     ·
                   </span>
                   <span className="text-xs text-[#94A3B8]">
+                    {booking.serviceType ? `${booking.serviceType} · ` : ''}
                     {getPeriodLabel(booking.period)}
                   </span>
                 </div>
@@ -224,10 +239,14 @@ export function UpcomingAlertsBanner({
                   <span className="font-mono tabular-nums">
                     {formatShortNumericDate(booking.date)}
                   </span>
-                  <span aria-hidden="true" className="text-[#475569]">
-                    ·
-                  </span>
-                  <span className="tabular-nums">{booking.guestsCount} ضيف</span>
+                  {booking.guestsCount > 1 && (
+                    <>
+                      <span aria-hidden="true" className="text-[#475569]">
+                        ·
+                      </span>
+                      <span className="tabular-nums">{booking.guestsCount} أشخاص</span>
+                    </>
+                  )}
                   <span aria-hidden="true" className="text-[#475569]">
                     ·
                   </span>
@@ -268,7 +287,7 @@ export function UpcomingAlertsBanner({
                   className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#10B981]/30 bg-[#10B981]/10 px-3 py-1.5 text-xs font-medium text-[#10B981] transition-colors hover:bg-[#10B981]/20 whitespace-nowrap shrink-0"
                 >
                   <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>تذكير الزبون</span>
+                  <span>تذكير العميل</span>
                 </a>
 
                 <button

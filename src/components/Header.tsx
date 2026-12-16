@@ -43,7 +43,7 @@ export function Header({
     label: string;
     icon: typeof CalendarCheck;
   }[] = [
-    { id: 'bookings', label: 'الحجوزات', icon: CalendarCheck },
+    { id: 'bookings', label: 'المواعيد', icon: CalendarCheck },
     { id: 'calendar', label: 'التقويم', icon: CalendarDays },
     { id: 'reports', label: 'التقارير المالية', icon: BarChart3 },
     { id: 'settings', label: 'الإعدادات', icon: Settings },
@@ -160,7 +160,7 @@ export function Header({
             className="luxury-gold-btn inline-flex min-h-[34px] sm:min-h-[40px] shrink-0 items-center gap-1 sm:gap-1.5 rounded-xl px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs font-bold active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3E5AB] sm:text-sm whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" aria-hidden="true" />
-            <span>حجز جديد</span>
+            <span>موعد جديد</span>
           </button>
         </div>
       </div>

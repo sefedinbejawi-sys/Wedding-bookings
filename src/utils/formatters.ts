@@ -1,4 +1,4 @@
-import { Booking, BookingPeriod, HallSettings } from '../types/booking';
+import { AppointmentStatus, Booking, BookingPeriod, HallSettings } from '../types/booking';
 import { findBookingConflicts } from '../services/bookingService';
 import { getExactRemainingAmount } from '../services/financeService';
 
@@ -85,14 +85,71 @@ export function getRelativeDayLabel(dateStr: string): string | null {
 export function getPeriodLabel(period: BookingPeriod): string {
   switch (period) {
     case 'full_day':
-      return 'نهار كامل';
+      return 'يوم كامل';
     case 'half_day_morning':
-      return 'نصف يوم - صباحي';
+      return 'الفترة الصباحية';
     case 'half_day_evening':
-      return 'نصف يوم - مسائي';
+      return 'الفترة المسائية';
     default:
-      return 'نهار كامل';
+      return 'يوم كامل';
   }
+}
+
+export function getStatusLabel(status?: AppointmentStatus): string {
+  switch (status) {
+    case 'pending':
+      return 'قيد الانتظار';
+    case 'completed':
+      return 'مكتمل';
+    case 'cancelled':
+      return 'ملغي';
+    case 'confirmed':
+    default:
+      return 'مؤكد';
+  }
+}
+
+export const BUSINESS_CATEGORY_OPTIONS: { id: string; label: string; presets: string[] }[] = [
+  {
+    id: 'general',
+    label: 'عام / متعدد الأنشطة',
+    presets: ['موعد عام', 'استشارة', 'جلسة عمل', 'حجز خدمة', 'معاينة'],
+  },
+  {
+    id: 'clinic',
+    label: 'عيادة / مركز طبي',
+    presets: ['كشف أولي', 'متابعة طبية', 'استشارة', 'جلسة علاج', 'فحص مخبري'],
+  },
+  {
+    id: 'office',
+    label: 'مكتب استشارات / محاماة',
+    presets: ['استشارة قانونية', 'مراجعة ملف', 'توقيع عقد', 'اجتماع عمل', 'تقييم مشروع'],
+  },
+  {
+    id: 'salon',
+    label: 'صالون / مركز عناية وتجميل',
+    presets: ['جلسة عناية', 'تجهيز مناسبة', 'حجز باقة كاملة', 'صبغة وتصفيف', 'تجميل'],
+  },
+  {
+    id: 'studio',
+    label: 'استوديو تصوير / تجهيز',
+    presets: ['جلسة تصوير', 'تغطية فعالية', 'تصوير منتجات', 'حجز استوديو', 'مونتاج'],
+  },
+  {
+    id: 'service',
+    label: 'مركز صيانة / خدمات تقنية',
+    presets: ['صيانة دورية', 'فحص وتشخيص', 'تركيب وبرمجة', 'استلام جهاز', 'معاينة ميدانية'],
+  },
+  {
+    id: 'hall',
+    label: 'قاعة / مساحة فعاليات وتدريب',
+    presets: ['ندوة أو دورة', 'حجز قاعة', 'اجتماع موسع', 'حفل ومناسبة', 'ورشة عمل'],
+  },
+];
+
+export function getServicePresetsForCategory(category?: string): string[] {
+  const found = BUSINESS_CATEGORY_OPTIONS.find((c) => c.id === category);
+  return found ? found.presets : BUSINESS_CATEGORY_OPTIONS[0].presets;
 }
 
 export function formatCurrency(amount: number, currency: string): string {
@@ -135,10 +192,11 @@ export function checkBookingConflict(
   bookings: Booking[],
   date: string,
   period: BookingPeriod,
-  excludeId?: string
+  excludeId?: string,
+  appointmentTime?: string
 ): Booking[] {
   if (!date) return [];
-  return findBookingConflicts(bookings, date, period, excludeId);
+  return findBookingConflicts(bookings, date, period, excludeId, appointmentTime);
 }
 
 export function buildCustomerWhatsAppMessage(
@@ -147,22 +205,24 @@ export function buildCustomerWhatsAppMessage(
 ): string {
   const remaining = getRemainingAmount(booking);
   const dateLabel = formatArabicDate(booking.date);
+  const servicePart = booking.serviceType ? ` (${booking.serviceType})` : '';
+  const timePart = booking.appointmentTime ? ` الساعة ${booking.appointmentTime}` : '';
   const balanceLine =
     remaining > 0
-      ? `\nنذكركم بأن المبلغ المتبقي من قيمة الحجز هو ${formatCurrency(
+      ? `\nنذكركم بأن المبلغ المتبقي من قيمة الموعد هو ${formatCurrency(
           remaining,
           settings.currency
         )}.`
-      : `\nتم تأكيد سداد كامل قيمة الحجز.`;
+      : `\nتم تأكيد سداد كامل قيمة الموعد.`;
 
   return (
     `السلام عليكم ${booking.customerName}،\n` +
     `تحية طيبة من ${settings.hallName}.\n` +
-    `نذكركم بموعد حجزكم لدينا يوم ${dateLabel} (${getPeriodLabel(
+    `نذكركم بموعدكم${servicePart} لدينا يوم ${dateLabel}${timePart} (${getPeriodLabel(
       booking.period
-    )}) لعدد ${formatNumber(booking.guestsCount)} ضيف.` +
+    )}).` +
     balanceLine +
-    `\nنتشرف بخدمتكم ونتمنى لكم مناسبة سعيدة.`
+    `\nنسعد بخدمتكم ونتمنى لكم يوماً طيباً.`
   );
 }
 
@@ -172,12 +232,15 @@ export function exportBookingsToCSV(
 ): void {
   const headers = [
     'رقم الوصل',
-    'اسم ولقب الزبون',
+    'اسم العميل / المستفيد',
     'رقم الهاتف',
-    'تاريخ الحجز',
-    'نوع الحجز',
-    'عدد الضيوف',
-    'وقت الحفل / ملاحظات',
+    'تاريخ الموعد',
+    'وقت الموعد',
+    'الفترة',
+    'الخدمة / التصنيف',
+    'الحالة',
+    'عدد الأشخاص',
+    'تفاصيل / ملاحظات',
     `المبلغ الكامل (${settings.currency})`,
     `المبلغ المدفوع (${settings.currency})`,
     `المبلغ الباقي (${settings.currency})`,
@@ -196,7 +259,10 @@ export function exportBookingsToCSV(
     b.customerName,
     b.phone,
     b.date,
+    b.appointmentTime || '—',
     getPeriodLabel(b.period),
+    b.serviceType || '—',
+    getStatusLabel(b.status),
     b.guestsCount,
     b.notes || '',
     b.totalAmount,
@@ -212,7 +278,7 @@ export function exportBookingsToCSV(
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `حجوزات-${settings.hallName.replace(/\s+/g, '-')}-${getTodayString()}.csv`;
+  link.download = `مواعيد-${settings.hallName.replace(/\s+/g, '-')}-${getTodayString()}.csv`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

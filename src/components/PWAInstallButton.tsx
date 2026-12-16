@@ -98,12 +98,12 @@ export function PWAInstallButton() {
                     اضغط على أيقونة التثبيت في شريط العنوان أعلى المتصفح، أو من القائمة (⋮) واختر:
                   </p>
                   <div className="mt-2 rounded-lg border border-white/[0.08] bg-white/[0.03] p-2 text-center text-[#CBD5E1]">
-                    « تثبيت قاعتي برو » أو « Apps ← Install this site »
+                    « تثبيت مواعيدي برو » أو « Apps ← Install this site »
                   </div>
                 </div>
 
                 <div className="rounded-lg bg-white/[0.03] p-2.5 text-[11px] text-[#94A3B8] leading-relaxed">
-                  💡 يعمل التطبيق بالكامل بدون إنترنت بمجرد التثبيت، مع حفظ جميع الحجوزات والدفعات محلياً على جهازك.
+                  💡 يعمل التطبيق بالكامل بدون إنترنت بمجرد التثبيت، مع حفظ جميع المواعيد والدفعات محلياً على جهازك.
                 </div>
               </div>
 

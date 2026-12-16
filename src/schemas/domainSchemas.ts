@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
+const time24Regex = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const bookingPeriodSchema = z.enum([
   'full_day',
@@ -8,13 +9,20 @@ export const bookingPeriodSchema = z.enum([
   'half_day_evening',
 ]);
 
+export const appointmentStatusSchema = z.enum([
+  'confirmed',
+  'pending',
+  'completed',
+  'cancelled',
+]);
+
 export const bookingInputSchema = z
   .object({
     customerName: z
       .string()
       .trim()
-      .min(2, 'اسم الزبون يجب أن يحتوي على حرفين على الأقل')
-      .max(120, 'اسم الزبون طويل جداً'),
+      .min(2, 'اسم العميل يجب أن يحتوي على حرفين على الأقل')
+      .max(120, 'اسم العميل طويل جداً'),
     phone: z
       .string()
       .trim()
@@ -23,13 +31,26 @@ export const bookingInputSchema = z
     date: z
       .string()
       .trim()
-      .regex(isoDateRegex, 'تاريخ الحجز غير صالح (YYYY-MM-DD)'),
+      .regex(isoDateRegex, 'تاريخ الموعد غير صالح (YYYY-MM-DD)'),
+    appointmentTime: z
+      .string()
+      .trim()
+      .refine((v) => v === '' || time24Regex.test(v), 'صيغة وقت الموعد غير صالحة (HH:mm)')
+      .optional()
+      .default(''),
+    serviceType: z
+      .string()
+      .trim()
+      .max(100, 'اسم الخدمة أو التصنيف طويل جداً')
+      .optional()
+      .default(''),
+    status: appointmentStatusSchema.optional().default('confirmed'),
     period: bookingPeriodSchema,
     guestsCount: z
-      .number({ error: 'عدد الضيوف غير صالح' })
-      .int('عدد الضيوف يجب أن يكون رقماً صحيحاً')
-      .min(1, 'عدد الضيوف يجب أن يكون 1 على الأقل')
-      .max(10000, 'عدد الضيوف تجاوز الحد المسموح'),
+      .number({ error: 'عدد الأشخاص غير صالح' })
+      .int('عدد الأشخاص يجب أن يكون رقماً صحيحاً')
+      .min(1, 'عدد الأشخاص يجب أن يكون 1 على الأقل')
+      .max(10000, 'عدد الأشخاص تجاوز الحد المسموح'),
     totalAmount: z
       .number({ error: 'المبلغ الكلي غير صالح' })
       .finite('المبلغ الكلي غير صالح')
@@ -42,7 +63,7 @@ export const bookingInputSchema = z
     notes: z.string().trim().max(1500, 'الملاحظات طويلة جداً').default(''),
   })
   .refine((val) => val.paidAmount <= val.totalAmount, {
-    message: 'لا يمكن أن يتجاوز العربون أو المبلغ المدفوع قيمة العقد الإجمالية',
+    message: 'لا يمكن أن يتجاوز المبلغ المدفوع القيمة الإجمالية للموعد',
     path: ['paidAmount'],
   });
 
@@ -75,9 +96,10 @@ export const paymentReversalSchema = z.object({
 
 export const hallSettingsSchema = z.object({
   hallId: z.string().trim().optional(),
-  hallName: z.string().trim().min(1, 'اسم القاعة مطلوب').max(140),
+  hallName: z.string().trim().min(1, 'اسم النشاط أو الجهة مطلوب').max(140),
   hallPhone: z.string().trim().max(40).default(''),
   hallAddress: z.string().trim().max(240).default(''),
+  businessCategory: z.string().trim().max(64).optional(),
   currency: z.string().trim().min(1).max(16).default('د.ج'),
   soundAlertsEnabled: z.boolean().default(true),
   browserNotificationsEnabled: z.boolean().default(false),
@@ -105,6 +127,9 @@ export const bookingRecordSchema = z.object({
   customerName: z.string().trim().min(1),
   phone: z.string().trim().default(''),
   date: z.string().regex(isoDateRegex),
+  appointmentTime: z.string().optional(),
+  serviceType: z.string().optional(),
+  status: appointmentStatusSchema.optional(),
   notes: z.string().default(''),
   period: bookingPeriodSchema,
   guestsCount: z.number().int().min(1),

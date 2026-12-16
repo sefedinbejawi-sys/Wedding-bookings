@@ -8,6 +8,7 @@ import {
   formatShortNumericDate,
   getPeriodLabel,
   getRemainingAmount,
+  getStatusLabel,
   getTodayString,
 } from '../utils/formatters';
 
@@ -42,7 +43,7 @@ export function ReceiptPrintModal({
         {/* Top Modal Controls (hidden on print) */}
         <div className="no-print flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
           <h2 id="receipt-modal-title" className="text-sm font-bold text-[#F8FAFC]">
-            معاينة وصل وعقد الحجز ({booking.receiptNumber})
+            معاينة وصل الموعد المالي ({booking.receiptNumber})
           </h2>
           <div className="flex items-center gap-2">
             <button
@@ -88,7 +89,7 @@ export function ReceiptPrintModal({
             </div>
 
             <div className="text-right sm:text-left">
-              <p className="text-lg font-bold text-amber-700">عقد حجز ووصل مالي</p>
+              <p className="text-lg font-bold text-amber-700">وصل حجز موعد ومقبوضات</p>
               <p className="mt-1 font-mono text-xs text-slate-700 tabular-nums">
                 رقم الوصل: {booking.receiptNumber}
               </p>
@@ -98,11 +99,11 @@ export function ReceiptPrintModal({
             </div>
           </div>
 
-          {/* Customer & Event Details */}
+          {/* Customer & Appointment Details */}
           <div className="mt-6 grid grid-cols-1 gap-4 border-b border-slate-200 pb-6 sm:grid-cols-2">
             <div className="space-y-2 text-sm">
               <p>
-                <span className="font-semibold text-slate-500">اسم ولقب الزبون: </span>
+                <span className="font-semibold text-slate-500">اسم العميل / المستفيد: </span>
                 <span className="font-bold text-slate-900">{booking.customerName}</span>
               </p>
               <p>
@@ -111,31 +112,38 @@ export function ReceiptPrintModal({
                   {booking.phone}
                 </span>
               </p>
+              {booking.serviceType && (
+                <p>
+                  <span className="font-semibold text-slate-500">نوع الخدمة: </span>
+                  <span className="font-bold text-slate-900">{booking.serviceType}</span>
+                </p>
+              )}
               <p>
-                <span className="font-semibold text-slate-500">عدد الضيوف: </span>
+                <span className="font-semibold text-slate-500">عدد الأشخاص: </span>
                 <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                  {formatNumber(booking.guestsCount)} ضيف
+                  {formatNumber(booking.guestsCount)}
                 </span>
               </p>
             </div>
 
             <div className="space-y-2 text-sm">
               <p>
-                <span className="font-semibold text-slate-500">تاريخ الحجز: </span>
+                <span className="font-semibold text-slate-500">تاريخ الموعد: </span>
                 <span className="font-bold text-slate-900">
                   {formatArabicDate(booking.date)}
                 </span>
               </p>
               <p>
-                <span className="font-semibold text-slate-500">نوع الفترة: </span>
+                <span className="font-semibold text-slate-500">الوقت والفترة: </span>
                 <span className="font-bold text-slate-900">
+                  {booking.appointmentTime ? `${booking.appointmentTime} · ` : ''}
                   {getPeriodLabel(booking.period)}
                 </span>
               </p>
               <p>
-                <span className="font-semibold text-slate-500">الرقم المرجعي: </span>
-                <span className="font-mono text-slate-800">
-                  {formatShortNumericDate(booking.date)}
+                <span className="font-semibold text-slate-500">حالة الموعد: </span>
+                <span className="font-bold text-slate-800">
+                  {getStatusLabel(booking.status)}
                 </span>
               </p>
             </div>
@@ -143,7 +151,7 @@ export function ReceiptPrintModal({
 
           {booking.notes && (
             <div className="mt-4 border-b border-slate-200 pb-4 text-sm">
-              <span className="font-semibold text-slate-500">وقت الحفل والملاحظات: </span>
+              <span className="font-semibold text-slate-500">تفاصيل وملاحظات: </span>
               <span className="text-slate-800">{booking.notes}</span>
             </div>
           )}
@@ -219,7 +227,7 @@ export function ReceiptPrintModal({
 
           {settings.contractTerms && (
             <div className="mt-5 rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
-              <p className="mb-1 font-bold text-slate-800">شروط الحجز:</p>
+              <p className="mb-1 font-bold text-slate-800">شروط وبنود الموعد:</p>
               <p className="whitespace-pre-line">{settings.contractTerms}</p>
             </div>
           )}
@@ -227,11 +235,11 @@ export function ReceiptPrintModal({
           {/* Signatures */}
           <div className="mt-10 grid grid-cols-2 gap-8 border-t border-slate-200 pt-6 text-center text-xs font-semibold text-slate-600">
             <div>
-              <p>توقيع وختم إدارة القاعة</p>
+              <p>توقيع وختم الإدارة</p>
               <div className="mt-10 border-b border-dashed border-slate-300" />
             </div>
             <div>
-              <p>توقيع الزبون بالموافقة</p>
+              <p>توقيع العميل بالموافقة</p>
               <div className="mt-10 border-b border-dashed border-slate-300" />
             </div>
           </div>

@@ -67,10 +67,14 @@ export function AlertsDrawer({
 
   const upcomingThreeDays = bookings
     .filter((b) => {
+      if (b.status === 'cancelled') return false;
       const diff = getDayDifferenceFromToday(b.date);
       return diff >= 0 && diff <= 3;
     })
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .sort((a, b) => {
+      const cmp = a.date.localeCompare(b.date);
+      return cmp !== 0 ? cmp : (a.appointmentTime || '').localeCompare(b.appointmentTime || '');
+    });
 
   const unpaidBookings = bookings
     .filter((b) => getRemainingAmount(b) > 0)
@@ -88,7 +92,7 @@ export function AlertsDrawer({
         await syncNativeBookingNotifications(bookings, settings);
         await sendNativeImmediateNotification(
           settings.hallName,
-          'تم تفعيل تنبيهات الجهاز لمواعيد الحجوزات القادمة.'
+          'تم تفعيل تنبيهات الجهاز للمواعيد القادمة.'
         );
       } else if (settings.browserNotificationsEnabled) {
         onUpdateSettings({ ...settings, browserNotificationsEnabled: false });
@@ -103,7 +107,7 @@ export function AlertsDrawer({
         onUpdateSettings({ ...settings, browserNotificationsEnabled: true });
         sendSafeBrowserNotification(
           settings.hallName,
-          'تم تفعيل تنبيهات الجهاز لمواعيد الحجوزات القادمة.'
+          'تم تفعيل تنبيهات الجهاز للمواعيد القادمة.'
         );
       }
     } else {
@@ -211,13 +215,13 @@ export function AlertsDrawer({
                 aria-hidden="true"
               />
               <h3 className="text-xs font-bold text-[#E5C158]">
-                مناسبات خلال 3 أيام ({upcomingThreeDays.length})
+                مواعيد خلال 3 أيام ({upcomingThreeDays.length})
               </h3>
             </div>
 
             {upcomingThreeDays.length === 0 ? (
               <p className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 text-center text-xs text-[#94A3B8]">
-                لا توجد حفلات مجدولة خلال الأيام الثلاثة القادمة.
+                لا توجد مواعيد مجدولة خلال الأيام الثلاثة القادمة.
               </p>
             ) : (
               <div className="space-y-3">
@@ -238,7 +242,7 @@ export function AlertsDrawer({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span
                               className={`text-xs font-bold ${
                                 diff === 0
@@ -254,11 +258,16 @@ export function AlertsDrawer({
                             <span className="text-sm font-bold text-[#F8FAFC]">
                               {booking.customerName}
                             </span>
+                            {booking.appointmentTime && (
+                              <span dir="ltr" className="font-mono text-xs font-semibold text-[#F3E5AB]">
+                                ({booking.appointmentTime})
+                              </span>
+                            )}
                           </div>
                           <p className="mt-1 text-xs text-[#94A3B8] tabular-nums">
                             {formatShortNumericDate(booking.date)} ·{' '}
-                            {getPeriodLabel(booking.period)} · {booking.guestsCount}{' '}
-                            ضيف
+                            {booking.serviceType ? `${booking.serviceType} · ` : ''}
+                            {getPeriodLabel(booking.period)}
                           </p>
                         </div>
                       </div>
@@ -337,7 +346,7 @@ export function AlertsDrawer({
 
             {unpaidBookings.length === 0 ? (
               <p className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 text-center text-xs text-[#10B981]">
-                جميع الحجوزات مدفوعة بالكامل.
+                جميع المواعيد مدفوعة بالكامل.
               </p>
             ) : (
               <div className="space-y-2.5">

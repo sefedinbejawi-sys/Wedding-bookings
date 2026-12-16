@@ -159,12 +159,12 @@ export function ActivationGate({
           <h1 className="mt-1 text-xl font-bold text-[#F8FAFC] sm:text-2xl">
             {isTrialExpired
               ? 'انتهت الفترة التجريبية للبرنامج'
-              : 'QAAATI PRO 2.0 — قاعتي برو'}
+              : 'مواعيدي برو — نظام إدارة المواعيد'}
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">
             {isTrialExpired
-              ? 'تم إيقاف الوصول مؤقتاً بعد انقضاء 30 دقيقة. جميع حجوزاتك محفوظة بأمان، أدخل رمز التفعيل الكامل لفتح البرنامج.'
-              : 'أدخل رمز التفعيل الخاص بقاعتك (الإصدار القياسي أو التوقيع الآمن V2) أو استخدم الكود التجريبي لمدة 30 دقيقة.'}
+              ? 'تم إيقاف الوصول مؤقتاً بعد انقضاء 30 دقيقة. جميع مواعيدك وحجوزاتك محفوظة بأمان، أدخل رمز التفعيل الكامل لفتح البرنامج.'
+              : 'منصة شاملة لإدارة المواعيد والعملاء والدفعات لجميع الأنشطة. أدخل رمز التفعيل الخاص بنشاطك أو استخدم الكود التجريبي لمدة 30 دقيقة.'}
           </p>
         </div>
 
@@ -176,7 +176,7 @@ export function ActivationGate({
             <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" aria-hidden="true" />
             <span>
               انتهت مدة الكود التجريبي (30 دقيقة). يتطلب فتح التطبيق الآن رمز التفعيل
-              الكامل الخاص بقاعتك.
+              الكامل الخاص بنشاطك.
             </span>
           </div>
         )}
@@ -226,7 +226,7 @@ export function ActivationGate({
               className="flex items-center justify-center gap-2 rounded-xl border border-[#D4AF37]/50 bg-gradient-to-l from-[#D4AF37]/20 via-[#D4AF37]/10 to-[#F3E5AB]/15 px-3.5 py-2.5 text-xs font-bold text-[#F3E5AB] shadow-sm"
             >
               <Award className="h-4 w-4 shrink-0 text-[#E5C158]" aria-hidden="true" />
-              <span>اسم القاعة المرخّصة: {previewHallName}</span>
+              <span>اسم الجهة المرخّصة: {previewHallName}</span>
             </div>
           )}
 

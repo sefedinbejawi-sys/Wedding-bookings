@@ -32,9 +32,10 @@ const VALID_PERIODS: BookingPeriod[] = [
 
 export const PRODUCTION_DEFAULT_SETTINGS: HallSettings = {
   hallId: DEFAULT_HALL_ID,
-  hallName: 'قاعة المناسبات',
+  hallName: 'مركز إدارة المواعيد',
   hallPhone: '',
   hallAddress: '',
+  businessCategory: 'general',
   currency: 'د.ج',
   soundAlertsEnabled: true,
   browserNotificationsEnabled: false,
@@ -140,6 +141,7 @@ export async function runLegacyMigrationIfNeeded(
         hallName: String(s.hallName || PRODUCTION_DEFAULT_SETTINGS.hallName).trim(),
         hallPhone: String(s.hallPhone ?? ''),
         hallAddress: String(s.hallAddress ?? ''),
+        businessCategory: s.businessCategory ? String(s.businessCategory) : 'general',
         currency: String(s.currency || 'د.ج'),
         soundAlertsEnabled:
           typeof s.soundAlertsEnabled === 'boolean' ? s.soundAlertsEnabled : true,
@@ -279,6 +281,12 @@ export async function runLegacyMigrationIfNeeded(
           customerName,
           phone: String(obj.phone || '').trim(),
           date,
+          appointmentTime: obj.appointmentTime ? String(obj.appointmentTime).trim() : undefined,
+          serviceType: obj.serviceType ? String(obj.serviceType).trim() : undefined,
+          status:
+            obj.status === 'pending' || obj.status === 'completed' || obj.status === 'cancelled'
+              ? obj.status
+              : 'confirmed',
           notes: String(obj.notes || ''),
           period,
           guestsCount,

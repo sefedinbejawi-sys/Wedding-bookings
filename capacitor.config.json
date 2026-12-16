@@ -1,6 +1,6 @@
 {
   "appId": "com.hallmanager.pro",
-  "appName": "إدارة حجوزات القاعة",
+  "appName": "مواعيدي برو — إدارة المواعيد",
   "webDir": "dist",
   "android": {
     "allowMixedContent": true
